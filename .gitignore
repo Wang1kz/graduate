@@ -11,10 +11,12 @@ Thumbs.db
 # Temporary scratch exports
 tmp/
 
-# 同门/参考资料（论文、答辩 PPT 等）不入库，仅保留蓝皮书
-*.pdf
-*.PDF
-*.pptx
-*.PPTX
-*.ppt
+# 同门/参考资料（根目录论文、答辩 PPT 等）不入库，仅保留蓝皮书与自绘 figures/ 矢量图
+/*.pdf
+/*.PDF
+/*.pptx
+/*.PPTX
+/*.ppt
 !新型工业网络体系架构蓝皮书(1).pdf
+!figures/*.pdf
+!figures/*.pptx
