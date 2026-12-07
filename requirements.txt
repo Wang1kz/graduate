@@ -1,0 +1,7 @@
+# 研究点一仿真与验证环境（Python 3.13 验证通过）
+# 安装：python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+numpy==2.5.5
+scipy==1.18.1
+cvxpy==1.9.4
+clarabel==0.11.1
+matplotlib==3.11.2
