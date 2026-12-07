@@ -1,0 +1,12 @@
+# Python & Virtual Env
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+
+# Temporary scratch exports
+tmp/
