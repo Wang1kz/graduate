@@ -354,55 +354,128 @@ def verify_korst(trials=20000):
 # 作图
 # ----------------------------------------------------------------------------
 def plot_all(res, env, tm_rows):
+    """按学院表扬学位论文图表规范绘制：
+    1) 四面全闭合黑色实线外框（1.0pt）+ 朝内刻度线（direction='in'）+ 浅灰虚线网格；
+    2) 全套数学变量采用标准 LaTeX 斜体上下标（严禁裸露纯文本下划线）；
+    3) 折线图采用“颜色 + 线型 + 几何 Marker”三重区分；柱状图采用“黑实线描边 + 差异化斜线/网格纹理（Hatching）”；
+    4) 子图图注置于各子图正下方且句末带句号。
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    plt.rcParams["font.sans-serif"] = ["PingFang SC", "Heiti SC", "Arial Unicode MS", "SimHei", "Microsoft YaHei"]
+
+    plt.rcParams["font.sans-serif"] = ["SimSun", "Songti SC", "Microsoft YaHei", "PingFang SC", "SimHei"]
+    plt.rcParams["mathtext.fontset"] = "stix"
     plt.rcParams["axes.unicode_minus"] = False
+    plt.rcParams["axes.linewidth"] = 1.0
+
+    def style_ax(ax, grid_axis="both"):
+        for sp in ax.spines.values():
+            sp.set_visible(True)
+            sp.set_color("#000000")
+            sp.set_linewidth(1.0)
+        ax.tick_params(direction="in", which="both", top=True, right=True, length=4.0, width=0.9, labelsize=9.5)
+        ax.grid(True, axis=grid_axis, linestyle="--", linewidth=0.6, color="#BFBFBF", alpha=0.55)
+        ax.set_axisbelow(True)
+
     nan = lambda J: np.where(np.isfinite(J), np.sqrt(np.where(np.isfinite(J), J, 1.0)), np.nan)
-    colors = {1.0: "#1B365D", 2.0: "#2E8392", 4.0: "#C9822B"}
-    fig, axes = plt.subplots(1, 3, figsize=(17, 4.8), dpi=170)
+    # 经典学术配色（对标表扬范例 Visio/Origin 配色，黑白打印亦清晰）
+    colors = {1.0: "#1F4E79", 2.0: "#2E75B6", 4.0: "#C55A11"}
+    markers = {1.0: "o", 2.0: "s", 4.0: "^"}
 
+    fig, axes = plt.subplots(1, 3, figsize=(15.6, 4.9), dpi=300)
+    fig.subplots_adjust(bottom=0.23, wspace=0.25)
+
+    # --- 子图 (a): 控制价值曲线 ---
     ax = axes[0]
+    style_ax(ax)
     for T, r in res.items():
-        ax.plot(r["tau"], nan(r["retuned"]), "-o", ms=3, color=colors[T], label=f"T={T:.0f}ms 重整定 K=[K_x,K_u]")
-        ax.plot(r["tau"], nan(r["static"]), "--", color=colors[T], label=f"T={T:.0f}ms 最优静态反馈 K_u=0")
-        ax.plot(r["tau"], nan(r["fixed0"]), ":", lw=2.4, color=colors[T], label=f"T={T:.0f}ms 固定零时延增益")
-    ax.axhline(STD_MAX, color="#B03A2E", lw=1.3)
-    ax.text(2.2, STD_MAX - 1.6, "应用确定性红线 3σ ≤ 20 μm", color="#B03A2E", fontsize=9)
-    ax.set(xlabel="闭环总时延 τ (ms)", ylabel="稳态位置误差标准差 √J (μm)", ylim=(0, 30),
-           title="(a) 控制价值曲线 J*(T, τ)")
-    ax.grid(alpha=0.3)
-    ax.legend(fontsize=6.8, loc="upper left")
+        mk = markers[T]
+        ax.plot(
+            r["tau"], nan(r["retuned"]), linestyle="-", marker=mk, markevery=2,
+            ms=4.2, mfc="#FFFFFF", mew=1.1, lw=1.6, color=colors[T],
+            label=rf"$T={T:.0f}\ \mathrm{{ms}}$ 重整定 $K=[K_x, K_u]$"
+        )
+        ax.plot(
+            r["tau"], nan(r["static"]), linestyle="--", lw=1.35, color=colors[T],
+            label=rf"$T={T:.0f}\ \mathrm{{ms}}$ 静态反馈 $K_u=0$"
+        )
+        ax.plot(
+            r["tau"], nan(r["fixed0"]), linestyle=":", lw=1.8, color=colors[T],
+            label=rf"$T={T:.0f}\ \mathrm{{ms}}$ 固定零时延增益"
+        )
+    ax.axhline(STD_MAX, color="#C00000", lw=1.25, linestyle="-.")
+    ax.text(1.92, STD_MAX - 1.75, r"应用确定性阈值 $3\sigma \leq 20\ \mu\mathrm{m}$", color="#C00000", fontsize=8.8)
+    ax.set_xlabel(r"闭环总时延 $\tau$ ($\mathrm{ms}$)", fontsize=10.5)
+    ax.set_ylabel(r"稳态位置误差标准差 $\sqrt{J}$ ($\mu\mathrm{m}$)", fontsize=10.5)
+    ax.set_xlim(-0.05, 4.05)
+    ax.set_ylim(0, 36.5)
+    ax.legend(fontsize=6.8, loc="upper left", frameon=True, edgecolor="#BFBFBF", fancybox=False, framealpha=0.95, labelspacing=0.32)
+    ax.text(0.5, -0.24, "(a) 不同周期下的控制价值曲线。", transform=ax.transAxes,
+            ha="center", va="top", fontsize=10.5)
 
+    # --- 子图 (b): 固定增益失配 vs 重整定下包络 ---
     ax = axes[1]
-    ax.plot(env["tau"], nan(env["retuned"]), "-", lw=3, color="#1B365D", label="重整定价值曲线（下包络）")
-    for fr, c in zip(env["fixed"], ["#C9822B", "#2E8392", "#8E44AD"]):
-        ax.plot(env["tau"], nan(env["fixed"][fr]), "--", lw=1.6, color=c, label=f"固定增益（按 τ̄={fr:.2f}T 整定）")
-        ax.axvline(fr * 2.0, color=c, lw=0.8, alpha=0.5)
-    ax.axhline(STD_MAX, color="#B03A2E", lw=1.3)
-    ax.set(xlabel="闭环总时延 τ (ms)", ylabel="√J (μm)", ylim=(0, 25),
-           title="(b) T=2ms：固定增益只在整定点附近有效（偏大偏小都会失配）")
-    ax.grid(alpha=0.3)
-    ax.legend(fontsize=8, loc="upper left")
+    style_ax(ax)
+    ax.plot(
+        env["tau"], nan(env["retuned"]), "-", lw=2.4, color="#1F4E79",
+        label=r"重整定价值曲线 $J^*(T,\tau)$（下包络）"
+    )
+    mismatch_styles = [
+        ("#D95F02", "--", "^"),
+        ("#2CA02C", "-.", "s"),
+        ("#7570B3", ":", "o"),
+    ]
+    for fr, (c, ls, mk) in zip(env["fixed"], mismatch_styles):
+        ax.plot(
+            env["tau"], nan(env["fixed"][fr]), linestyle=ls, marker=mk, markevery=6,
+            ms=4.0, mfc="#FFFFFF", mew=1.0, lw=1.45, color=c,
+            label=rf"固定增益（按 $\bar{{\tau}}={fr:.2f}T$ 整定）"
+        )
+        ax.axvline(fr * 2.0, color=c, lw=0.8, linestyle=":", alpha=0.65)
+    ax.axhline(STD_MAX, color="#C00000", lw=1.25, linestyle="-.")
+    ax.text(1.08, STD_MAX - 1.55, r"阈值 $3\sigma \leq 20\ \mu\mathrm{m}$", color="#C00000", fontsize=8.8)
+    ax.set_xlabel(r"闭环总时延 $\tau$ ($\mathrm{ms}$)", fontsize=10.5)
+    ax.set_ylabel(r"稳态位置误差标准差 $\sqrt{J}$ ($\mu\mathrm{m}$)", fontsize=10.5)
+    ax.set_xlim(-0.02, 2.02)
+    ax.set_ylim(0, 25)
+    ax.legend(fontsize=8.0, loc="upper left", frameon=True, edgecolor="#BFBFBF", fancybox=False, framealpha=0.95)
+    ax.text(0.5, -0.24, r"(b) 固定增益失配与重整定下包络对比（$T=2\ \mathrm{ms}$）。", transform=ax.transAxes,
+            ha="center", va="top", fontsize=10.5)
 
+    # --- 子图 (c): 最大可容忍时延柱状图（黑框 + 斜线/网格 Hatching） ---
     ax = axes[2]
-    keys = [("retuned", "重整定 K=[K_x,K_u]"), ("static", "最优静态反馈 K_u=0"), ("fixed0", "固定零时延增益")]
+    style_ax(ax, grid_axis="y")
+    keys = [
+        ("retuned", r"本文联合重整定 $K=[K_x, K_u]$", "#4472C4", "///"),
+        ("static", r"无补偿静态反馈 $K_u=0$", "#70AD47", "+++"),
+        ("fixed0", r"串行固定零时延增益", "#ED7D31", "\\\\\\"),
+    ]
     x = np.arange(len(res))
-    tm = {k: [tm_rows[T][i] for T in res] for i, (k, _) in enumerate(keys)}
-    for i, (k, lab) in enumerate(keys):
-        bars = ax.bar(x + (i - 1) * 0.26, tm[k], 0.26, label=lab, color=["#1B365D", "#2E8392", "#C9822B"][i])
-        ax.bar_label(bars, fmt="%.2f", fontsize=7, padding=1)
-    ax.set_xticks(x, [f"T={T:.0f}ms" for T in res])
-    ax.set(ylabel="满足契约的最大可容忍时延 θ_max (ms)", title="(c) 应用确定性可行时延域")
-    ax.grid(alpha=0.3, axis="y")
-    ax.legend(fontsize=8)
-    fig.tight_layout()
+    tm = {k: [tm_rows[T][i] for T in res] for i, (k, _, _, _) in enumerate(keys)}
+    width = 0.25
+    for i, (k, lab, col, ht) in enumerate(keys):
+        bars = ax.bar(
+            x + (i - 1) * width, tm[k], width, label=lab,
+            color=col, edgecolor="#000000", linewidth=0.9, hatch=ht, zorder=3
+        )
+        ax.bar_label(bars, fmt="%.2f", fontsize=8.0, padding=4.0)
+    ax.set_xticks(x, [rf"$T={T:.0f}\ \mathrm{{ms}}$" for T in res])
+    ax.set_xlabel("候选谐波控制周期", fontsize=10.5)
+    ax.set_ylabel(r"最大可容忍闭环时延 $\vartheta^{\max}$ ($\mathrm{ms}$)", fontsize=10.5)
+    ax.set_ylim(0, 1.14)
+    ax.legend(fontsize=8.0, loc="upper right", frameon=True, edgecolor="#BFBFBF", fancybox=False, framealpha=0.95)
+    ax.text(0.5, -0.24, "(c) 满足应用确定性契约的最大可容忍时延对比。", transform=ax.transAxes,
+            ha="center", va="top", fontsize=10.5)
+
     out = os.path.join(ROOT, "figures", "point1_step2_value_surface.png")
+    out_pdf = os.path.join(ROOT, "figures", "point1_step2_value_surface.pdf")
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    fig.savefig(out, bbox_inches="tight")
-    print(f"[图] 已保存 {out}")
-    print("     最大可容忍时延 ϑ_max (ms)：", {lab: [round(v, 2) for v in tm[k]] for k, lab in keys})
+    fig.savefig(out, bbox_inches="tight", dpi=300)
+    fig.savefig(out_pdf, bbox_inches="tight")
+    plt.close(fig)
+    print(f"[图] 已保存 {out} 及矢量图 {out_pdf}")
+    print("     最大可容忍时延 ϑ_max (ms)：", {lab: [round(v, 2) for v in tm[k]] for k, lab, _, _ in keys})
 
 
 if __name__ == "__main__":

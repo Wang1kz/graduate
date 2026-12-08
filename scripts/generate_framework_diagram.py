@@ -126,7 +126,7 @@ def main():
     ax.text(lx + lw_box / 2, 0.238, "联合求解方法：增广拉格朗日对偶协同（ADMM）",
             ha="center", va="center", fontsize=9.6, fontweight="bold", color=c_navy, zorder=4)
     ax.text(lx + lw_box / 2, 0.200,
-            "以时延影子价格 λ_i 驱动 LMI 控制整定与 MISOCP 算网编排双向收敛",
+            "以对偶乘子 λ_i, μ_i 驱动 LMI 控制整定与 MISOCP 算网编排交替收敛",
             ha="center", va="center", fontsize=8.8, color="#243B53", zorder=4)
 
     # ==================== 3. 中间跨章桥梁 ====================
