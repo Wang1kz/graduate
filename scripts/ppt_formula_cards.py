@@ -45,14 +45,14 @@ def render_card(filename, w_in, h_in, items, bg="white"):
 
 def main():
     # ------------------------------------------------------------------
-    # Slide 10 Left Card: 跨拍时延增广闭环模型与双 LMI 契约 (5.95 x 1.82 in)
+    # Slide 10 Left Card: 跨拍时延增广闭环模型与双 LMI 约束 (5.95 x 1.82 in)
     # ------------------------------------------------------------------
     render_card(
         "eq_p1_ctrl.png", 5.95, 1.82,
         [
             (0.80, r"$\bullet$ 时延补偿反馈：  $u_i(k) = -K_{x,i}\,x_i(k) - K_{u,i}\,u_i(k-1) = -K_i\,z_i(k)$", 14.0, DARK, "normal", 0.03, "left"),
             (0.49, r"$\bullet$ 三维耦合闭环：  $z_i(k+1) = \mathcal{A}_{\mathrm{cl},i}(T_i,\, K_i,\, f_i,\, \mathbf{s}_i)\,z_i(k) + \tilde{w}_i(k)$", 14.0, NAVY, "normal", 0.03, "left"),
-            (0.18, r"$\bullet$ 应用确定性契约： $J_i = \mathrm{Tr}(\bar{Q}_i \Sigma_i^{\mathrm{ss}}) \leq \Gamma_i^{\mathrm{app}},\quad \rho(\mathcal{A}_{\mathrm{cl},i}) \leq e^{-\chi_i T_i}$", 13.8, RED, "normal", 0.03, "left"),
+            (0.18, r"$\bullet$ 应用确定性约束： $J_i = \mathrm{Tr}(\bar{Q}_i \Sigma_i^{\mathrm{ss}}) \leq \Gamma_i^{\mathrm{app}},\quad \rho(\mathcal{A}_{\mathrm{cl},i}) \leq e^{-\chi_i T_i}$", 13.8, RED, "normal", 0.03, "left"),
         ],
     )
 
@@ -90,20 +90,20 @@ def main():
     render_card(
         "eq_p2_clf.png", 5.95, 1.68,
         [
-            (0.82, r"$\bullet$ 李雅普诺夫标尺承接： $V_i(\tilde{e}_i(k)) = \tilde{e}_i(k)^{\top} P_i^{*}\, \tilde{e}_i(k),\quad P_i^{*} = (\Sigma_i^{*})^{-1}$", 13.2, NAVY, "normal", 0.03, "left"),
+            (0.82, r"$\bullet$ 李雅普诺夫评价函数： $V_i(\tilde{e}_i(k)) = \tilde{e}_i(k)^{\top} P_i^{*}\, \tilde{e}_i(k),\quad P_i^{*} = (\Sigma_i^{*})^{-1}$", 13.2, NAVY, "normal", 0.03, "left"),
             (0.51, r"$\bullet$ 一步 CLF 衰减约束： $\bar{V}_i^{\mathrm{next}}(\gamma_i, u_i, \alpha_i, \beta_i) - (1-\sigma_i)V_i(\tilde{e}_i) \leq \mathrm{Tr}(P_i^{*}\tilde{W}_i) + \zeta_i$", 13.1, RED, "normal", 0.03, "left"),
             (0.22, r"$\bullet$ 触发-资源乘积容量： $\sum_{i=1}^{N}\gamma_i(k)\alpha_i(k) \leq F_{\mathrm{avail}}(k),\;\; \sum_{i=1}^{N}\gamma_i(k)\beta_i(k) \leq B_{\mathrm{avail}}(k)$", 13.0, DARK, "normal", 0.03, "left"),
         ],
     )
 
     # ------------------------------------------------------------------
-    # Slide 12 Bottom-Right Card: 透视凸化与单步 SOCP 求解 (5.95 x 1.68 in)
+    # Slide 12 Bottom-Right Card: 变量替换凸化与单步 SOCP 求解 (5.95 x 1.68 in)
     # ------------------------------------------------------------------
     render_card(
         "eq_p2_socp.png", 5.95, 1.68,
         [
-            (0.79, r"$\bullet$ 透视替换消乘积： $\tilde{\alpha}_i = \gamma_i \alpha_i,\;\; \tilde{\beta}_i = \gamma_i \beta_i\;\;\Rightarrow\;\;\sum_i \tilde{\alpha}_i \leq F_{\mathrm{avail}}(k)$", 13.5, NAVY, "normal", 0.03, "left"),
-            (0.47, r"$\bullet$ 透视旋转二阶锥： $\gamma_i(k)^2 c_i \leq \tilde{\alpha}_i(k)\,\tau_{i,1}(k),\quad \gamma_i(k)^2 L_i \leq \tilde{\beta}_i(k)\,\tau_{i,2}(k)$", 13.2, DARK, "normal", 0.03, "left"),
+            (0.79, r"$\bullet$ 辅助变量消乘积： $\tilde{\alpha}_i = \gamma_i \alpha_i,\;\; \tilde{\beta}_i = \gamma_i \beta_i\;\;\Rightarrow\;\;\sum_i \tilde{\alpha}_i \leq F_{\mathrm{avail}}(k)$", 13.5, NAVY, "normal", 0.03, "left"),
+            (0.47, r"$\bullet$ 旋转二阶锥约束： $\gamma_i(k)^2 c_i \leq \tilde{\alpha}_i(k)\,\tau_{i,1}(k),\quad \gamma_i(k)^2 L_i \leq \tilde{\beta}_i(k)\,\tau_{i,2}(k)$", 13.2, DARK, "normal", 0.03, "left"),
             (0.16, r"$\bullet$ 基准时延一阶展开： $\Gamma_{i,0}(T_i^{*},\tau_i) \approx \Gamma_{i,0}^{*} - e^{A_i(T_i^{*}-\tau_i^{*})}B_i(\tau_i - \tau_i^{*})\;\;(<1\;\mathrm{ms})$", 13.0, GREEN, "normal", 0.03, "left"),
         ],
     )
@@ -116,7 +116,7 @@ def main():
         [
             (0.76, r"过渡拍零越界： $z_i(k_{\mathrm{sw}})^{\top}(\mathcal{A}_{\mathrm{cl},i}^{\mathrm{trans}})^{\top} P_i^{\mathrm{new}}\mathcal{A}_{\mathrm{cl},i}^{\mathrm{trans}} z_i(k_{\mathrm{sw}}) + \mathrm{Tr}(P_i^{\mathrm{new}}\tilde{W}_i) \leq \bar{V}_i^{\mathrm{safe}}$", 12.6, NAVY, "normal", 0.03, "left"),
             (0.42, r"导出单调递减于实时李雅普诺夫值 $V_i(k_{\mathrm{sw}})$ 的安全时延偏移半径 $\bar{\Delta}_i(V_i) \geq 0$：", 12.6, DARK, "normal", 0.03, "left"),
-            (0.14, r"高危紧迫回路 $\bar{\Delta}_i = 0 \Rightarrow \eta_i = 0$ 硬锁定；平稳回路 $|\tau_i^{\mathrm{new}} - \tau_i^{\mathrm{old}}| \leq \bar{\Delta}_i\,\eta_i$", 12.9, RED, "normal", 0.03, "left"),
+            (0.14, r"高危紧迫回路 $\bar{\Delta}_i = 0 \Rightarrow \eta_i = 0$ 保持固定；平稳回路 $|\tau_i^{\mathrm{new}} - \tau_i^{\mathrm{old}}| \leq \bar{\Delta}_i\,\eta_i$", 12.9, RED, "normal", 0.03, "left"),
         ],
     )
 
