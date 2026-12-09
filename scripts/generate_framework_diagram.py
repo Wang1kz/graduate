@@ -134,7 +134,7 @@ def main():
     draw_box(ax, bx, by, bw, bh, facecolor=c_gold_bg, edgecolor=c_gold_border, lw=1.8, radius=0.012, zorder=5)
     ax.text(bx + bw / 2, by + bh - 0.032, "动静递进桥梁", ha="center", va="center",
             fontsize=9.5, fontweight="bold", color=c_gold_text, zorder=6)
-    ax.text(bx + bw / 2, by + 0.092, "传递静态基准\n(T_i*, τ_i*)\n与闭环能量矩阵\nP_i* (正定)",
+    ax.text(bx + bw / 2, by + 0.092, "传递静态基准\n(T_i*, τ_i*)\n与闭环李雅普诺夫矩阵\nP_i* (正定)",
             ha="center", va="center", fontsize=8.7, fontweight="bold", color="#7A3E00", zorder=6)
 
     # 清晰展示“左框 -> 桥梁 -> 右框”的传递箭头

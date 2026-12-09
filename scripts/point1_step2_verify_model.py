@@ -10,7 +10,7 @@
   V3  控制整定 SDP（H2 协方差 LMI + 衰减率 LMI，共享 Σ）的正确性：
         a) Σ_bound ⪰ Σ_true（协方差上界成立）
         b) 谱半径 ρ(A_cl) ≤ γ(T) = exp(-σT)（衰减率契约成立）
-        c) P* = Σ^{-1} 满足 A_cl^T P* A_cl ⪯ γ² P*（交给第 4 章的能量矩阵是合格的衰减证书）
+        c) P* = Σ^{-1} 满足 A_cl^T P* A_cl ⪯ γ² P*（交给第 4 章的李雅普诺夫矩阵是合格的衰减证书）
         d) 与 Nelder-Mead 直接搜索 K 的“真最优”相比的次优间隙
   V4  控制价值曲线 J*(T, τ)：重整定 K=[K_x,K_u] vs 最优静态反馈(K_u=0) vs 固定增益；
       并演示“固定增益曲线族的下包络 = 重整定价值曲线”
@@ -243,7 +243,7 @@ def verify_control_block():
             worst_gap = max(worst_gap, (d["J"] - Jbf) / Jbf)
     print(f"[V3] a) 协方差上界：max(-λ_min(Σ_bound-Σ_true)) = {worst_bound:.2e}（≤0 即上界成立）")
     print(f"     b) 衰减率契约：max(ρ(A_cl)-γ(T)) = {worst_rho:.2e}（≤0 即成立）")
-    print(f"     c) 第4章能量证书：max λ(A^T P* A - γ² P*)/|P*| = {worst_cert:.2e}（≤0 即成立）")
+    print(f"     c) 第4章李雅普诺夫稳定证书：max λ(A^T P* A - γ² P*)/|P*| = {worst_cert:.2e}（≤0 即成立）")
     print(f"     d) SDP 整定增益 vs 直接搜索真最优：最大相对次优间隙 = {worst_gap:.2%}")
 
 

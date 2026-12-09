@@ -157,7 +157,7 @@ function buildSlide1_OverallFramework(pres) {
       ),
       mech: joinRuns(
         rt("非可分耦合机理：\n", { fontSize: 9.0, bold: true }),
-        rt("由实时能量 $V_i(k_{sw})$ 导出安全时延偏移半径，锁死高危存量流，仅微调宽裕流腾挪窗口", { fontSize: 8.7 })
+        rt("由实时李雅普诺夫值 $V_i(k_{sw})$ 导出安全时延偏移半径，锁死高危存量流，仅微调宽裕流腾挪窗口", { fontSize: 8.7 })
       ),
       algo: joinRuns(
         rt("求解方法：", { fontSize: 9.0, bold: true }),
@@ -194,7 +194,7 @@ function buildSlide1_OverallFramework(pres) {
   addBox(slide, pres, 0.55, 4.46, 12.23, 0.40, "FFF2CC", "000000", 0.95, false);
   slide.addText(joinRuns(
     rt("跨章闭环接口：", { fontSize: 9.0, bold: true }),
-    rt("① 点一 → 点二/三：输出基准 $(T_i^*, τ_i^*, K_i^*)$ 与能量矩阵 $P_i^* = (Σ_i^*)^{-1}$   |   ② 点二 → 点三：实时状态能量 $V_i(z_i)$   |   ③ 点三 → 点二：回写新稳态 $(K_i^{new}, P_i^{new})$", { fontSize: 8.8 })
+    rt("① 点一 → 点二/三：基准 $(T_i^*, τ_i^*, K_i^*)$ 与李雅普诺夫矩阵 $P_i^* = (Σ_i^*)^{-1}$  |  ② 点二 → 点三：实时值 $V_i(z_i)$  |  ③ 点三 → 点二：回写 $(K_i^{new}, P_i^{new})$", { fontSize: 8.6 })
   ), { x: 0.70, y: 4.46, w: 11.93, h: 0.40, align: "center", valign: "middle", margin: 0 });
 
   // Generous 0.40" vertical gap (y: 4.86 -> 5.26) for non-colliding <-> arrows!
@@ -384,7 +384,7 @@ function buildSlide2_Point1Architecture(pres) {
   addCircleNum(slide, pres, 1.04, 6.46, "4");
   slide.addText(joinRuns(
     rt("收敛精修与跨章输出：", { fontSize: 9.0, bold: true }),
-    rt("当 $|τ_i - ϑ_i| ≤ ε$ 且 $b_i = b̂_i$ 收敛后，重解精确 SDP 输出全局最优 $(T_i^*, K_i^*, f_i^*, \\mathrm{GCL})$，并传递能量证书 $P_i^* = (Σ_i^*)^{-1}$。", { fontSize: 8.8 })
+    rt("当 $|τ_i - ϑ_i| ≤ ε$ 且 $b_i = b̂_i$ 收敛后，重解精确 SDP 输出全局最优 $(T_i^*, K_i^*, f_i^*, \\mathrm{GCL})$，并传递李雅普诺夫稳定证书 $P_i^* = (Σ_i^*)^{-1}$。", { fontSize: 8.8 })
   ), { x: 1.26, y: 6.20, w: 11.12, h: 0.52, align: "left", valign: "middle", margin: 0 });
 
   slide.addText("图 3-1  面向 TSN 的单周期端到端时序因果链与 CUC–CNC 双共识联合调度架构。", {
@@ -409,10 +409,10 @@ function buildSlide3_PainPointComparison(pres) {
   addBox(slide, pres, 1.00, 1.18, 4.95, 0.92, "FFFFFF", "000000", 1.0, false);
   slide.addText(joinRuns(
     rt("步骤 1（控制孤立设计）：\n", { fontSize: 9.4, bold: true }),
-    rt("忽略真实算网拥塞，预先固定最短周期 $T_i$ 与零时延/标称增益 $K_0$，硬切严苛总死线（如 $1$ ms 周期仅容忍 $0.16$ ms 时延）", { fontSize: 8.7 })
+    rt("忽略真实算网拥塞，预先固定最短周期 $T_i$ 与零时延/标称增益 $K_0$，硬切严苛总时延预算（如 $1$ ms 周期仅容忍 $0.16$ ms 时延）", { fontSize: 8.7 })
   ), { x: 1.18, y: 1.24, w: 4.59, h: 0.80, align: "left", valign: "middle", margin: 0 });
   addArrowV(slide, pres, 3.475, 2.10, 0.34, "000000", 1.2, false, false);
-  slide.addText("单向硬塞死线（无反向调节）", { x: 3.60, y: 2.15, w: 2.30, h: 0.24, fontFace: CN_FONT, fontSize: 8.2, color: "595959", margin: 0 });
+  slide.addText("单向硬塞时延预算（无反向调节）", { x: 3.60, y: 2.15, w: 2.48, h: 0.24, fontFace: CN_FONT, fontSize: 8.1, color: "595959", margin: 0 });
 
   addBox(slide, pres, 1.00, 2.44, 4.95, 0.86, "FFFFFF", "000000", 1.0, false);
   slide.addText(joinRuns(
@@ -420,12 +420,12 @@ function buildSlide3_PainPointComparison(pres) {
     rt("工程师凭经验均分或保守预留计算预算，不感知网络瓶颈与控制稳定裕度差异", { fontSize: 8.7 })
   ), { x: 1.18, y: 2.50, w: 4.59, h: 0.74, align: "left", valign: "middle", margin: 0 });
   addArrowV(slide, pres, 3.475, 3.30, 0.34, "000000", 1.2, false, false);
-  slide.addText("扣减计算耗时后剩余窄死线", { x: 3.60, y: 3.35, w: 2.30, h: 0.24, fontFace: CN_FONT, fontSize: 8.2, color: "595959", margin: 0 });
+  slide.addText("扣减计算耗时后剩余窄时延窗", { x: 3.60, y: 3.35, w: 2.48, h: 0.24, fontFace: CN_FONT, fontSize: 8.1, color: "595959", margin: 0 });
 
   addBox(slide, pres, 1.00, 3.64, 4.95, 0.86, "FFFFFF", "000000", 1.0, false);
   slide.addText(joinRuns(
     rt("步骤 3（TSN 被动排表）：\n", { fontSize: 9.4, bold: true }),
-    rt("汇聚链路在极窄残余死线下求解 GCL，一旦窗口冲突即直接宣告调度无解", { fontSize: 8.7 })
+    rt("汇聚链路在极窄残余时延窗下求解 GCL，一旦窗口冲突即直接宣告调度无解", { fontSize: 8.7 })
   ), { x: 1.18, y: 3.70, w: 4.59, h: 0.74, align: "left", valign: "middle", margin: 0 });
 
   addArrowV(slide, pres, 3.475, 4.50, 0.38, "C00000", 1.2, false, false);
@@ -457,7 +457,7 @@ function buildSlide3_PainPointComparison(pres) {
   // Central Coupled Core Box
   addBox(slide, pres, 7.45, 2.32, 4.80, 0.94, "FFF2CC", "000000", 1.15, false);
   slide.addText(joinRuns(
-    rt("统一非可分闭环动力学与能量标尺核心\n", { fontSize: 9.4, bold: true }),
+    rt("统一非可分闭环动力学与稳定标尺核心\n", { fontSize: 9.4, bold: true }),
     rt("增广矩阵 $A_{cl,i}(T_i, K_i, f_i, \\mathbf{s}_i)$  +  李雅普诺夫标尺 $V_i = z_i^T P_i^* z_i$", { fontSize: 8.8 })
   ), { x: 7.60, y: 2.36, w: 4.50, h: 0.86, align: "center", valign: "middle", margin: 0 });
 
