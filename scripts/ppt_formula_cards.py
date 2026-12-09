@@ -7,10 +7,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 plt.rcParams["mathtext.fontset"] = "stix"
-plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei"]
+plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "PingFang SC", "Heiti SC", "SimHei"]
 plt.rcParams["axes.unicode_minus"] = False
 
-OUT_DIR = r"d:\毕业论文\figures\ppt"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT_DIR = os.path.join(ROOT, "figures", "ppt")
 os.makedirs(OUT_DIR, exist_ok=True)
 
 NAVY = "#002060"
@@ -89,7 +90,7 @@ def main():
     render_card(
         "eq_p2_clf.png", 5.95, 1.68,
         [
-            (0.82, r"$\bullet$ 静态能量标尺承接： $V_i(\tilde{e}_i(k)) = \tilde{e}_i(k)^{\top} P_i^{*}\, \tilde{e}_i(k),\quad P_i^{*} = (\Sigma_i^{*})^{-1}$", 13.5, NAVY, "normal", 0.03, "left"),
+            (0.82, r"$\bullet$ 李雅普诺夫标尺承接： $V_i(\tilde{e}_i(k)) = \tilde{e}_i(k)^{\top} P_i^{*}\, \tilde{e}_i(k),\quad P_i^{*} = (\Sigma_i^{*})^{-1}$", 13.2, NAVY, "normal", 0.03, "left"),
             (0.51, r"$\bullet$ 一步 CLF 衰减约束： $\bar{V}_i^{\mathrm{next}}(\gamma_i, u_i, \alpha_i, \beta_i) - (1-\sigma_i)V_i(\tilde{e}_i) \leq \mathrm{Tr}(P_i^{*}\tilde{W}_i) + \zeta_i$", 13.1, RED, "normal", 0.03, "left"),
             (0.22, r"$\bullet$ 触发-资源乘积容量： $\sum_{i=1}^{N}\gamma_i(k)\alpha_i(k) \leq F_{\mathrm{avail}}(k),\;\; \sum_{i=1}^{N}\gamma_i(k)\beta_i(k) \leq B_{\mathrm{avail}}(k)$", 13.0, DARK, "normal", 0.03, "left"),
         ],
@@ -114,8 +115,8 @@ def main():
         "eq_p3_safe.png", 5.85, 1.55,
         [
             (0.76, r"过渡拍零越界： $z_i(k_{\mathrm{sw}})^{\top}(\mathcal{A}_{\mathrm{cl},i}^{\mathrm{trans}})^{\top} P_i^{\mathrm{new}}\mathcal{A}_{\mathrm{cl},i}^{\mathrm{trans}} z_i(k_{\mathrm{sw}}) + \mathrm{Tr}(P_i^{\mathrm{new}}\tilde{W}_i) \leq \bar{V}_i^{\mathrm{safe}}$", 12.6, NAVY, "normal", 0.03, "left"),
-            (0.42, r"导出单调递减于实时能量 $V_i(k_{\mathrm{sw}})$ 的安全时延偏移半径 $\bar{\Delta}_i(V_i) \geq 0$：", 13.0, DARK, "normal", 0.03, "left"),
-            (0.14, r"高能危急回路 $\bar{\Delta}_i = 0 \Rightarrow \eta_i = 0$ 硬锁定；平稳回路 $|\tau_i^{\mathrm{new}} - \tau_i^{\mathrm{old}}| \leq \bar{\Delta}_i\,\eta_i$", 12.9, RED, "normal", 0.03, "left"),
+            (0.42, r"导出单调递减于实时李雅普诺夫值 $V_i(k_{\mathrm{sw}})$ 的安全时延偏移半径 $\bar{\Delta}_i(V_i) \geq 0$：", 12.6, DARK, "normal", 0.03, "left"),
+            (0.14, r"高危紧迫回路 $\bar{\Delta}_i = 0 \Rightarrow \eta_i = 0$ 硬锁定；平稳回路 $|\tau_i^{\mathrm{new}} - \tau_i^{\mathrm{old}}| \leq \bar{\Delta}_i\,\eta_i$", 12.9, RED, "normal", 0.03, "left"),
         ],
     )
 
