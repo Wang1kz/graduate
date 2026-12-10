@@ -1,5 +1,6 @@
 // 开题答辩 PPT（v3）：参考学院往届答辩 PPT 风格——大图 + 大字 + 黄底红字要点 + 蓝色标题栏
 const pptxgen = require("pptxgenjs");
+const fs = require("fs");
 const path = require("path");
 const { rt, CN_FONT, MATH_FONT } = require("./rich_math");
 
@@ -557,18 +558,11 @@ async function main() {
   sGantt(p);                 // 19
   sRefs(p);                  // 20
   sEnd(p);                   // 21
-  const targets = [
-    "d:/毕业论文/figures/开题答辩PPT_工业应用确定性网算控调度研究.pptx",
-    "d:/毕业论文/figures/开题答辩PPT_工业应用确定性网算控调度研究_v2.pptx",
-    "d:/毕业论文/figures/开题答辩PPT_工业应用确定性网算控调度研究_v3.pptx",
-  ];
-  for (const out of targets) {
-    try {
-      await p.writeFile({ fileName: out });
-      console.log("saved", out);
-    } catch (err) {
-      console.log("locked/skipped", out, err.code);
-    }
+  for (const f of [EMBLEM, WORDMARK]) {
+    if (!fs.existsSync(f)) throw new Error("Missing required logo asset: " + f);
   }
+  const out = process.argv[2] || "d:/毕业论文/figures/开题答辩PPT_工业应用确定性网算控调度研究_v2.pptx";
+  await p.writeFile({ fileName: out });
+  console.log("saved", out);
 }
 main().catch((e) => { console.error(e); process.exit(1); });
