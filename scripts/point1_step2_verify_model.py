@@ -5,15 +5,15 @@
 对应文档：研究点一_第2步_数学建模与算法求解细节.md
 
 验证内容（V1~V5）：
-  V1  跨拍时延离散化公式 (Phi, Gamma0, Gamma1) 与连续时间精细仿真逐拍比对
+  V1  周期内输入时延离散化公式 (Phi, Gamma0, Gamma1) 与连续时间精细仿真逐周期比对
   V2  过程噪声离散协方差 W_d(T)（Van Loan 公式）与蒙特卡洛统计比对
   V3  控制整定 SDP（H2 协方差 LMI + 衰减率 LMI，共享 Σ）的正确性：
         a) Σ_bound ⪰ Σ_true（协方差上界成立）
         b) 谱半径 ρ(A_cl) ≤ γ(T) = exp(-σT)（衰减率契约成立）
         c) P* = Σ^{-1} 满足 A_cl^T P* A_cl ⪯ γ² P*（交给第 4 章的李雅普诺夫矩阵是合格的衰减证书）
         d) 与 Nelder-Mead 直接搜索 K 的“真最优”相比的次优间隙
-  V4  控制价值曲线 J*(T, τ)：重整定 K=[K_x,K_u] vs 最优静态反馈(K_u=0) vs 固定增益；
-      并演示“固定增益曲线族的下包络 = 重整定价值曲线”
+  V4  最优控制误差曲线 J*(T, τ)：重整定 K=[K_x,K_u] vs 最优静态反馈(K_u=0) vs 固定增益；
+      并演示“固定增益曲线族的下包络 = 重整定最优误差曲线”
   V5  谐波周期 TSN 帧无冲突充要条件（Korst 条件）与超周期暴力枚举比对
 
 单位约定（保证 SDP 数值条件良好）：时间 ms，位置 μm，速度 μm/ms (= mm/s)
@@ -52,7 +52,7 @@ def servo_plant(tau_v=5.0, q=10.0):
 
 
 # ----------------------------------------------------------------------------
-# 2. 跨拍时延精确离散化
+# 2. 单周期内输入时延精确离散化
 # ----------------------------------------------------------------------------
 def gamma_int(A, B, t):
     """返回 (e^{At}, ∫_0^t e^{As} B ds)，用单个块矩阵指数计算。"""
@@ -117,7 +117,7 @@ def control_design(A, B, Wc, Q, T, tau, sigma=SIGMA, umax=UMAX):
       s.t. [Σ - W̃,  ĀΣ - B̄Y; *, Σ] ⪰ 0      (H2 协方差 LMI)
            [γ²Σ,    ĀΣ - B̄Y; *, Σ] ⪰ 0      (衰减率 LMI，共享 Σ, Y)
            [U, Y; Y^T, Σ] ⪰ 0, Tr U ≤ ū²     (执行器方差约束)
-    K = Y Σ^{-1}；随后用离散李雅普诺夫方程精确评估真实性能（价值曲面使用精确值）。
+    K = Y Σ^{-1}；随后用离散李雅普诺夫方程精确评估真实性能（误差映射表使用精确值）。
     """
     n, m = B.shape
     nz = n + m
@@ -248,7 +248,7 @@ def verify_control_block():
 
 
 # ----------------------------------------------------------------------------
-# V4 价值曲线
+# V4 最优控制误差曲线
 # ----------------------------------------------------------------------------
 def fixed_gain_curve(A, B, Wc, Q, T, taus, tau_design, static=False):
     K = control_design(A, B, Wc, Q, T, tau_design)["K"].copy()
@@ -386,7 +386,7 @@ def plot_all(res, env, tm_rows):
     fig, axes = plt.subplots(1, 3, figsize=(15.6, 4.9), dpi=300)
     fig.subplots_adjust(bottom=0.23, wspace=0.25)
 
-    # --- 子图 (a): 控制价值曲线 ---
+    # --- 子图 (a): 最优控制误差曲线 ---
     ax = axes[0]
     style_ax(ax)
     for T, r in res.items():
@@ -411,7 +411,7 @@ def plot_all(res, env, tm_rows):
     ax.set_xlim(-0.05, 4.05)
     ax.set_ylim(0, 36.5)
     ax.legend(fontsize=6.8, loc="upper left", frameon=True, edgecolor="#BFBFBF", fancybox=False, framealpha=0.95, labelspacing=0.32)
-    ax.text(0.5, -0.24, "(a) 不同周期下的控制价值曲线。", transform=ax.transAxes,
+    ax.text(0.5, -0.24, "(a) 不同周期下的最优控制误差曲线。", transform=ax.transAxes,
             ha="center", va="top", fontsize=10.5)
 
     # --- 子图 (b): 固定增益失配 vs 重整定下包络 ---
@@ -419,7 +419,7 @@ def plot_all(res, env, tm_rows):
     style_ax(ax)
     ax.plot(
         env["tau"], nan(env["retuned"]), "-", lw=2.4, color="#1F4E79",
-        label=r"重整定价值曲线 $J^*(T,\tau)$（下包络）"
+        label=r"重整定下包络 $J^*(T,\tau)$"
     )
     mismatch_styles = [
         ("#D95F02", "--", "^"),

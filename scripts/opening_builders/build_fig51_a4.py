@@ -31,7 +31,7 @@ def build_a4_fig51():
 
     plt.rcParams.update({
         "font.family": "serif",
-        "font.serif": ["SimSun", "NSimSun", "Times New Roman", "DejaVu Serif"],
+        "font.serif": ["SimSun", "Songti SC", "LiSong Pro", "STFangsong", "NSimSun", "Times New Roman", "DejaVu Serif"],
         "mathtext.fontset": "stix",
         "axes.unicode_minus": False,
         "axes.linewidth": 1.05,
@@ -48,7 +48,7 @@ def build_a4_fig51():
     ax_b = fig.add_axes([0.60, 0.57, 0.36, 0.39])
     ax_c = fig.add_axes([0.23, 0.08, 0.56, 0.35])
 
-    # --- (a) 控制价值曲线 ---
+    # --- (a) 最优控制误差曲线 ---
     style_ax(ax_a)
     for T, r in res.items():
         mk = markers[T]
@@ -76,7 +76,7 @@ def build_a4_fig51():
         edgecolor="#BFBFBF", fancybox=False, framealpha=0.95,
         columnspacing=0.65, handlelength=1.65, labelspacing=0.25, borderpad=0.35
     )
-    ax_a.text(0.5, -0.25, "(a) 不同周期下的控制价值曲线。", transform=ax_a.transAxes,
+    ax_a.text(0.5, -0.25, "(a) 不同周期下的最优控制误差曲线。", transform=ax_a.transAxes,
               ha="center", va="top", fontsize=11.2)
 
     # --- (b) 固定增益失配 vs 重整定下包络 ---
@@ -139,7 +139,8 @@ def build_a4_fig51():
     ax_c.text(0.5, -0.26, "(c) 满足应用确定性要求的最大可容忍时延对比。", transform=ax_c.transAxes,
               ha="center", va="top", fontsize=11.2)
 
-    out = r"d:\毕业论文\figures\report\docx_fig_5_1_preexp.png"
+    root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    out = os.path.join(root, "figures", "report", "docx_fig_5_1_preexp.png")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     fig.savefig(out, bbox_inches="tight", dpi=300)
     plt.close(fig)

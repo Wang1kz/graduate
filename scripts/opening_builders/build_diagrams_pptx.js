@@ -258,10 +258,10 @@ function buildSlide2_Point1Architecture(pres) {
   const slide = pres.addSlide();
   slide.background = { color: "FFFFFF" };
 
-  // --- Panel (a): 单周期端到端时序因果链与门控消抖机理 (y: 0.20..2.52) ---
+  // --- Panel (a): 单周期端到端时序与门控消抖机理 (y: 0.20..2.52) ---
   addBox(slide, pres, 0.25, 0.20, 8.10, 2.34, "FFFFFF", "000000", 1.0, true);
   addBox(slide, pres, 0.38, 0.08, 3.85, 0.25, "FFFFFF", "000000", 0.85, false);
-  slide.addText("（a）单周期端到端时序因果链与门控消抖机理", {
+  slide.addText("（a）单周期端到端时序与门控消抖机理", {
     x: 0.40, y: 0.08, w: 3.81, h: 0.25, fontFace: CN_FONT, fontSize: 10.2, bold: true, color: "000000", align: "center", valign: "middle", margin: 0,
   });
 
@@ -303,7 +303,7 @@ function buildSlide2_Point1Architecture(pres) {
   // Actuator ZOH Hold Bars below time axis (y: 1.44..2.04)
   addBox(slide, pres, xStart, 1.44, xTau - xStart, 0.60, "EDEDED", "000000", 0.9, false);
   slide.addText(
-    rt("前段保持上一拍指令：$u_i(t) = u_i(k - 1)$（在途时延段 $[0, τ_i)$）", { fontSize: 10.0, bold: true }),
+    rt("前段保持上一周期指令：$u_i(t) = u_i(k - 1)$（在途时延段 $[0, τ_i)$）", { fontSize: 10.0, bold: true }),
     { x: xStart + 0.08, y: 1.44, w: xTau - xStart - 0.16, h: 0.60, align: "center", valign: "middle", margin: 0 }
   );
 
@@ -334,7 +334,7 @@ function buildSlide2_Point1Architecture(pres) {
   addCircleNum(slide, pres, 0.51, 3.17, "1", "FFFFFF", "000000", 0.22);
   slide.addText(joinRuns(
     rt("1) 离线 SDP 制表：\n", { fontSize: 9.8, bold: true }),
-    rt("双 LMI 求增益 $K_i$ 与价值曲面 $J_i^*(T_m, ϑ)$\n", { fontSize: 9.5 }),
+    rt("双 LMI 求增益 $K_i$ 与最优误差曲线 $J_i^*(T_m, ϑ)$\n", { fontSize: 9.5 }),
     rt("2) 在线毫秒查表：\n", { fontSize: 9.8, bold: true }),
     rt("依乘子 $(λ_i, μ_i)$ 输出 $(b̂_i, ϑ_i)$", { fontSize: 9.5 })
   ), { x: 0.44, y: 3.44, w: 2.04, h: 1.48, align: "left", valign: "top", paraSpaceAfter: 4, margin: 0 });
@@ -388,7 +388,7 @@ function buildSlide2_Point1Architecture(pres) {
     rt("$|τ_i - ϑ_i| ≤ ε$ 且 $b_i = b̂_i$ 后重解 SDP，输出 $(T_i^*, K_i^*, f_i^*, \\mathrm{GCL})$ 与证书 $P_i^* = (Σ_i^*)^{-1}$", { fontSize: 9.7 })
   ), { x: 0.72, y: 5.24, w: 7.46, h: 0.50, align: "left", valign: "middle", margin: 0 });
 
-  slide.addText("图 3-1  面向 TSN 的单周期端到端时序因果链与 CUC–CNC 双共识联合调度架构。", {
+  slide.addText("图 3-1  面向 TSN 的单周期端到端时序与 CUC–CNC 双共识联合调度架构。", {
     x: 0.25, y: 5.96, w: 8.10, h: 0.34, fontFace: "SimSun", fontSize: 11, color: "000000", align: "center", valign: "middle", margin: 0,
   });
 }

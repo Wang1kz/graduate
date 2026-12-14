@@ -45,7 +45,7 @@ def render_card(filename, w_in, h_in, items, bg="white"):
 
 def main():
     # ------------------------------------------------------------------
-    # Slide 10 Left Card: 跨拍时延增广闭环模型与双 LMI 约束 (5.95 x 1.82 in)
+    # Slide 10 Left Card: 周期内输入时延增广闭环模型与双 LMI 约束 (5.95 x 1.82 in)
     # ------------------------------------------------------------------
     render_card(
         "eq_p1_ctrl.png", 5.95, 1.82,
@@ -109,12 +109,12 @@ def main():
     )
 
     # ------------------------------------------------------------------
-    # Slide 13 Right Card 1: 过渡拍李雅普诺夫安全与偏移半径 (5.85 x 1.55 in)
+    # Slide 13 Right Card 1: 切换过渡周期李雅普诺夫安全与偏移半径 (5.85 x 1.55 in)
     # ------------------------------------------------------------------
     render_card(
         "eq_p3_safe.png", 5.85, 1.55,
         [
-            (0.76, r"过渡拍零越界： $z_i(k_{\mathrm{sw}})^{\top}(\mathcal{A}_{\mathrm{cl},i}^{\mathrm{trans}})^{\top} P_i^{\mathrm{new}}\mathcal{A}_{\mathrm{cl},i}^{\mathrm{trans}} z_i(k_{\mathrm{sw}}) + \mathrm{Tr}(P_i^{\mathrm{new}}\tilde{W}_i) \leq \bar{V}_i^{\mathrm{safe}}$", 12.6, NAVY, "normal", 0.03, "left"),
+            (0.76, r"切换周期零越界： $z_i(k_{\mathrm{sw}})^{\top}(\mathcal{A}_{\mathrm{cl},i}^{\mathrm{trans}})^{\top} P_i^{\mathrm{new}}\mathcal{A}_{\mathrm{cl},i}^{\mathrm{trans}} z_i(k_{\mathrm{sw}}) + \mathrm{Tr}(P_i^{\mathrm{new}}\tilde{W}_i) \leq \bar{V}_i^{\mathrm{safe}}$", 12.2, NAVY, "normal", 0.03, "left"),
             (0.42, r"导出单调递减于实时李雅普诺夫值 $V_i(k_{\mathrm{sw}})$ 的安全时延偏移半径 $\bar{\Delta}_i(V_i) \geq 0$：", 12.6, DARK, "normal", 0.03, "left"),
             (0.14, r"高危紧迫回路 $\bar{\Delta}_i = 0 \Rightarrow \eta_i = 0$ 保持固定；平稳回路 $|\tau_i^{\mathrm{new}} - \tau_i^{\mathrm{old}}| \leq \bar{\Delta}_i\,\eta_i$", 12.9, RED, "normal", 0.03, "left"),
         ],

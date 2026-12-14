@@ -261,7 +261,7 @@ function sP1Model(p) {
   const s = content(p, "研究内容 1——面向 TSN 的网算控静态联合调度", 10);
   banner(s, p, "核心思路：TSN 门控把闭环时延【固定为已知常数】 → 控制增益【按该时延整定】 → 网、算、控【同一模型联合求解】", 1.08, 0.56, 16.2);
   box(s, p, 0.45, 1.76, W - 0.9, 2.26, "FFFFFF", "404040", 1.0, true);
-  T(s, "单周期时序因果链", 0.65, 1.80, 3.6, 0.34, { size: 15.5, bold: true, color: NAVY });
+  T(s, "单周期端到端时序", 0.65, 1.80, 3.6, 0.34, { size: 15.5, bold: true, color: NAVY });
   const segs = [["采样", 0.9, "D9E1F2"], ["上行门控", 1.6, "BDD7EE"], ["边缘计算 $c_i / f_i$", 2.2, "FCE4D6"], ["门控等待", 1.3, "FFF2CC"], ["下行门控", 1.6, "BDD7EE"]];
   let x = 0.85; const yb = 2.40;
   segs.forEach(([t, w, c], i) => { BT(s, p, t, x, yb, w, 0.54, c, { size: 14.5, bold: true, dash: i === 3, pad: 0.04 }); x += w; });
@@ -270,7 +270,7 @@ function sP1Model(p) {
   arrow(s, p, 0.6, 3.02, 12.0, 0, "000000", 1.5);
   arrow(s, p, 0.85, 2.27, xT - 0.85, 0, RED, 1.25, true);
   T(s, "闭环时延 $τ_i$（由门控消抖固定，部署时精确已知）", 2.4, 1.90, 5.9, 0.32, { size: 13.5, bold: true, color: RED, align: "center" });
-  BT(s, p, "执行器保持上一拍指令 $u_i(k-1)$", 0.85, 3.13, xT - 0.85, 0.72, "EDEDED", { size: 14.5 });
+  BT(s, p, "执行器保持上一周期指令 $u_i(k-1)$", 0.85, 3.13, xT - 0.85, 0.72, "EDEDED", { size: 14.5 });
   BT(s, p, "新指令（时延补偿）\n$u_i(k) = -K_{x,i} x_i(k) - K_{u,i} u_i(k-1)$", xT, 3.13, 12.4 - xT, 0.72, "E2EFDA", { size: 13.5, bold: true, color: "1E5631", pad: 0.04 });
 
   // 下半部：核心建模公式双卡片
@@ -284,7 +284,7 @@ function sP1Model(p) {
   T(s, "静态联合调度模型（控 × 算 × 网）", 6.80, 4.16, 6.08, 0.40, { size: 16, bold: true, color: NAVY, align: "center" });
   s.addImage({ path: FIG + "eq_p1_opt.png", x: 6.86, y: 4.60, w: 5.95, h: 1.82 });
 
-  redline(s, "上一拍补偿项本地已知、零通信开销：同等精度下可容忍时延 0.75 → 0.98 ms", 6.62, 18);
+  redline(s, "上一周期指令补偿项本地已知、零通信开销：同等精度下可容忍时延 0.75 → 0.98 ms", 6.62, 17.5);
 }
 
 // ---------------------------------------------------------------- 11 研究点一 算法
@@ -292,7 +292,7 @@ function sP1Algo(p) {
   const s = content(p, "研究内容 1——共识 ADMM 联合求解算法", 11);
   box(s, p, 0.45, 1.15, 6.32, 5.32, "FFFFFF", "404040", 1.0, true);
   T(s, "对齐 IEEE 802.1Qcc 的 CUC / CNC 集中式架构", 0.62, 1.20, 6.0, 0.40, { size: 15.5, bold: true, color: NAVY });
-  BT(s, p, "CUC 控制侧\n\n查控制价值曲面\n选周期与时延", 0.60, 1.82, 1.66, 2.55, "D9E1F2", { size: 14.5, bold: true, pad: 0.04 });
+  BT(s, p, "CUC 控制侧\n\n查最优误差映射表\n选周期与时延", 0.60, 1.82, 1.66, 2.55, "D9E1F2", { size: 14.5, bold: true, pad: 0.04 });
   BT(s, p, "共识协调\n\n时延乘子 $λ_i$\n周期乘子 $μ_i$", 2.82, 1.82, 1.56, 2.55, "FFF2CC", { size: 14.5, bold: true, pad: 0.04 });
   BT(s, p, "CNC 网络侧\n\n联合排算力\n与门控表", 4.94, 1.82, 1.66, 2.55, "D9E1F2", { size: 14.5, bold: true, pad: 0.04 });
   arrow(s, p, 2.26, 2.58, 0.56, 0, BLUE, 2.0); arrow(s, p, 2.82, 3.68, -0.56, 0, RED, 2.0);
