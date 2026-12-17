@@ -465,7 +465,7 @@ def plot_all(res, env, tm_rows):
     ax.set_ylabel(r"最大可容忍闭环时延 $\vartheta^{\max}$ ($\mathrm{ms}$)", fontsize=10.5)
     ax.set_ylim(0, 1.14)
     ax.legend(fontsize=8.0, loc="upper right", frameon=True, edgecolor="#BFBFBF", fancybox=False, framealpha=0.95)
-    ax.text(0.5, -0.24, "(c) 满足应用确定性契约的最大可容忍时延对比。", transform=ax.transAxes,
+    ax.text(0.5, -0.24, "(c) 满足应用确定性要求的最大可容忍时延对比。", transform=ax.transAxes,
             ha="center", va="top", fontsize=10.5)
 
     out = os.path.join(ROOT, "figures", "point1_step2_value_surface.png")

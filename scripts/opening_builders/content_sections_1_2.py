@@ -25,37 +25,45 @@ def fill_cover_and_info_table(doc):
     body = doc._body._body
     top_children = list(body)
 
-    # Cover fields: [14]=学院, [15]=学科/专业, [16]=研究方向, [18]=攻读学位
+    # Cover fields [11..18]: uniform 3-tab stops (left @ 3040, center @ 5440, right @ 7840; ind @ 1240)
+    # Fits 16-char 14pt research direction cleanly on 1 line, centered symmetrically on A4 paper.
     cover_fills = {
+        11: ("学    号：", "2025140191"),
+        12: ("姓    名：", "王奕凯"),
+        13: ("学生类别：", "专业学位"),
         14: ("学    院：", "信息与通信工程学院"),
         15: ("学科/专业：", "信息与通信工程"),
-        16: ("研究方向：", "确定性网络与算网控协同"),
+        16: ("研究方向：", "面向工业应用确定性的网算控协同机制研究"),
+        17: ("导师姓名：", ""),
         18: ("攻读学位：", "硕士"),
     }
     for idx, (label, val) in cover_fills.items():
         p_el = top_children[idx]
         pPr = p_el.find(qn("w:pPr"))
+        ind = pPr.find(qn("w:ind"))
+        if ind is not None:
+            pPr.remove(ind)
+        pPr.append(parse_xml(f'<w:ind {nsdecls("w")} w:left="940"/>'))
         old_tabs = pPr.find(qn("w:tabs"))
         if old_tabs is not None:
             pPr.remove(old_tabs)
         pPr.append(
             parse_xml(
                 f'<w:tabs {nsdecls("w")}>'
-                f'  <w:tab w:val="left" w:pos="3795"/>'
-                f'  <w:tab w:val="center" w:pos="5237"/>'
-                f'  <w:tab w:val="left" w:pos="6680"/>'
+                f'  <w:tab w:val="left" w:pos="2740"/>'
+                f'  <w:tab w:val="center" w:pos="5440"/>'
+                f'  <w:tab w:val="right" w:pos="8140"/>'
                 f'</w:tabs>'
             )
         )
         for r in list(p_el.findall(qn("w:r"))):
             p_el.remove(r)
-        # Wrap in temporary Paragraph proxy via doc to add styled runs cleanly
         from docx.text.paragraph import Paragraph
         p = Paragraph(p_el, doc._body)
         r_lbl = p.add_run(label)
-        set_run_style(r_lbl, font_half_pts=28, east_asia="宋体", ascii_font="宋体")
+        set_run_style(r_lbl, font_half_pts=28, east_asia="宋体", ascii_font="Times New Roman")
         r_t0 = p.add_run("\t")
-        set_run_style(r_t0, font_half_pts=28, east_asia="宋体", ascii_font="宋体")
+        set_run_style(r_t0, font_half_pts=28, east_asia="宋体", ascii_font="Times New Roman")
         r_val = p.add_run(f"\t{val}\t")
         set_run_style(r_val, font_half_pts=28, east_asia="宋体", ascii_font="Times New Roman", underline=True)
 
@@ -120,7 +128,7 @@ def fill_section_1_rationale(doc):
     )
     add_body_para(
         cell,
-        "**（1）科学理论意义**：第一，突破传统分段时延预算可分离假设，从单周期内输入时延离散增广状态矩阵与稳态协方差界层面揭示采样周期、时延补偿增益、边缘计算速率配额与多跳 TSN 门控偏移之间的非可分互济机理，阐明三维联合调度较串行分开调度大幅扩张可行域的数学本质；第二，针对混合整数门控组合约束与矩阵指数非凸半定约束交织难题，建立对齐 IEEE 802.1Qcc 标准的共识 ADMM 交替分解机制，并以静态期导出的正定李雅普诺夫矩阵 $P_i^* = (\\Sigma_i^*)^{-1}$ 为统一理论接口，贯通运行期毫秒级二阶锥凸化规划与变更期控制裕度感知无扰重构模型。"
+        "**（1）科学理论意义**：第一，突破传统分段时延预算可分离假设，从单周期内输入时延离散增广状态矩阵与稳态协方差界层面揭示采样周期、时延补偿增益、边缘计算速率配额与多跳 TSN 门控偏移之间的非可分互济机理，阐明三维联合调度较串行分开调度大幅扩张可行域的数学本质；第二，针对混合整数门控组合约束与矩阵指数非凸半定约束交织难题，建立对齐 IEEE 802.1Qcc 标准的共识 ADMM 交替分解机制，并以静态期导出的正定李雅普诺夫矩阵 $P_i^* = (\\Sigma_i^*)^{-1}$ 为统一理论接口，贯通运行期毫秒级二阶锥凸化规划与变更期控制裕度感知无扰重配模型。"
     )
     add_body_para(
         cell,
@@ -152,7 +160,7 @@ def fill_section_1_rationale(doc):
     add_three_line_table(
         cell,
         "表 1-1  国内外代表性研究工作与本文研究方案多维对比",
-        ["代表性研究工作", "多跳 802.1Qbv 门控", "边缘算力切分", "周期 $T_i$ 优选", "时延增益重整定", "运行期抗混部扰动", "增量无扰重构", "多维耦合方式"],
+        ["代表性研究工作", "多跳 802.1Qbv 门控", "边缘算力切分", "周期 $T_i$ 优选", "时延增益重整定", "运行期抗混部扰动", "无扰增量重配", "多维耦合方式"],
         [
             ["Craciunas [5], Dürr [6]", "支持", "不支持", "固定", "无关", "不支持", "不支持", "纯网维独立排表"],
             ["Pop 等 [12]（雾+TSN）", "支持", "任务窗", "固定", "无关", "不支持", "不支持", "算网两维，缺控"],
@@ -177,7 +185,7 @@ def fill_section_1_rationale(doc):
         "[7] Falk J, Dürr F, Rothermel K. Exploring practical limitations of joint routing and scheduling for TSN with ILP[C]//Proc. IEEE 24th Int. Conf. Embedded and Real-Time Computing Systems and Applications (RTCSA). IEEE, 2018: 136-146.",
         "[8] Gavriluţ V, Zhao L, Raagaard M L, et al. AVB-aware routing and scheduling of time-triggered traffic for TSN[J]. IEEE Access, 2018, 6: 75229-75243.",
         "[9] 张彤, 冯佳琦, 马延滢, 等. 时间敏感网络流量调度综述[J]. 计算机研究与发展, 2022, 59(4): 747-764.",
-        "[10] 李宗辉, 杨思琪, 喻敬海, 等. 时间敏感网络中确定性传输技术综述[J]. 软件学报, 2022, 33(9): 3419-3441.",
+        "[10] 李宗辉, 杨思琪, 喻敬海, 等. 时间敏感网络中确定性传输技术综述[J]. 软件学报, 2022, 33(11): 4334-4355.",
         "[11] 蔡岳平, 姚宗辰, 李天驰. 时间敏感网络标准与研究综述[J]. 计算机学报, 2021, 44(7): 1379-1397.",
         "[12] Pop P, Raagaard M L, Craciunas S S, et al. Design optimisation of cyber-physical distributed systems using IEEE time-sensitive networks[J]. IET Cyber-Physical Systems: Theory & Applications, 2016, 1(1): 86-94.",
         "[13] Åström K J, Wittenmark B. Computer-Controlled Systems: Theory and Design[M]. 3rd ed. Prentice Hall, 1997.",
@@ -185,7 +193,7 @@ def fill_section_1_rationale(doc):
         "[15] Zhang X M, Han Q L, Ge X, et al. Networked control systems: A survey of trends and techniques[J]. IEEE/CAA Journal of Automatica Sinica, 2020, 7(1): 1-17.",
         "[16] 关新平, 陈彩莲, 杨博, 等. 工业网络系统的感知-传输-控制一体化: 挑战和进展[J]. 自动化学报, 2019, 45(1): 25-36.",
         "[17] Lu X, Xu Q, Wang X, et al. Full-loop AoI-based joint design of control and deterministic transmission for industrial CPS[J]. IEEE Transactions on Industrial Informatics, 2023, 19(11): 10727-10738.",
-        "[18] Wang X, Chen C, He J, et al. Trust-AoI-aware codesign of scheduling and control for edge-enabled IIoT systems[J]. IEEE Transactions on Industrial Informatics, 2024, 20(2): 2833-2842.",
+        "[18] Wang X, Zhang J, Chen C, et al. Trust-AoI-aware codesign of scheduling and control for edge-enabled IIoT systems[J]. IEEE Transactions on Industrial Informatics, 2024, 20(2): 2833-2842.",
         "[19] Jin J, Yu K, Kua J, et al. Cloud-fog automation: Vision, enabling technologies, and future research directions[J]. IEEE Transactions on Industrial Informatics, 2024, 20(2): 1039-1054.",
         "[20] Lyu H, Bengtsson A, Nilsson S, et al. Latency-aware control for wireless cloud-fog automation: Framework and case study[J]. IEEE Transactions on Automation Science and Engineering, 2025, 22: 5400-5410.",
         "[21] Girard A. Dynamic triggering mechanisms for event-triggered control[J]. IEEE Transactions on Automatic Control, 2015, 60(7): 1992-1997.",
@@ -216,7 +224,7 @@ def fill_section_2_contents_and_goals(doc):
     )
     add_body_para(
         cell,
-        "**（1）投产部署期目标与预期效果**：针对周期性标称控制业务集的初始上线组态问题，建立面向 IEEE 802.1Qbv 多跳 TSN 的网算控静态联合调度模型与共识 ADMM 交替求解算法，彻底消除“网络排得下但控制相位失配震荡”的隐患。预期在相同多核边缘服务器算力上限 $F_{\\max}$ 与瓶颈汇聚链路带宽配额下，将单回路可容忍闭环时延预算较传统固定增益串行方案拓宽 2~6 倍，使车间网络与边缘算力池可准入承载的异构控制回路数量提升 30% 以上。"
+        "**（1）投产部署期目标与预期效果**：针对周期性标称控制业务集的初始上线组态问题，建立面向应用确定性的多跳 TSN 网算控协同配置模型与共识 ADMM 交替求解算法，彻底消除“网络排得下但控制相位失配震荡”的隐患。预期在相同多核边缘服务器算力上限 $F_{\\max}$ 与瓶颈汇聚链路带宽配额下，将单回路可容忍闭环时延预算较传统固定增益串行方案拓宽 2~6 倍，使车间网络与边缘算力池可准入承载的异构控制回路数量提升 30% 以上。"
     )
     add_body_para(
         cell,
@@ -224,7 +232,7 @@ def fill_section_2_contents_and_goals(doc):
     )
     add_body_para(
         cell,
-        "**（3）换型与异常期目标与预期效果**：针对柔性制造产线不停产在线接入新工位控制回路或局部链路/节点异常引发存量流紧急改道两类离散结构变更事件，构建控制安全裕度感知与最小门控更新增量重构机制。预期在百毫秒级时间内完成在线增量重排，在保障正常在运存量回路切换过渡期**零超差、零失稳震荡**且全网交换机门控表（GCL）表项改动率最小化的前提下，大幅提升新业务在线准入成功率与故障自愈恢复率。"
+        "**（3）换型与异常期目标与预期效果**：针对柔性制造产线不停产在线接入新工位控制回路或局部链路/节点异常引发存量流紧急改道两类离散结构变更事件，构建控制安全裕度感知与最小门控更新增量重配机制。预期在百毫秒级时间内完成在线增量重排，在保障正常在运存量回路切换过渡期**零超差、零失稳震荡**且全网交换机门控表（GCL）表项改动率最小化的前提下，大幅提升新业务在线准入成功率与故障自愈恢复率。"
     )
 
     add_sub_heading(cell, "2.2 总体研究架构与全生命周期三阶段闭环递进逻辑", level=1)
@@ -243,9 +251,9 @@ def fill_section_2_contents_and_goals(doc):
     add_three_line_table(
         cell,
         "表 2-1  全生命周期三个递进研究点核心要素与跨章衔接关系对照",
-        ["对比维度", "研究点一（第 3 章）：面向 TSN 的网算控静态联合调度", "研究点二（第 4 章）：随机扰动下网算控动态联合调度", "研究点三（第 5 章）：业务与拓扑变更下网算控增量重构调度"],
+        ["对比维度", "研究点一（第 3 章）：面向应用确定性的 TSN 网算控协同配置", "研究点二（第 4 章）：随机扰动下网算控动态联合调度", "研究点三（第 5 章）：业务与拓扑变更下网算控无扰增量重配"],
         [
-            ["**所处阶段**", "阶段一：投产部署期（全局从零建表）", "阶段二：常态运行期（原位毫秒抗扰）", "阶段三：换型与异常期（不停产增量重构）"],
+            ["**所处阶段**", "阶段一：投产部署期（全局从零建表）", "阶段二：常态运行期（原位毫秒抗扰）", "阶段三：换型与异常期（不停产无扰增量重配）"],
             ["**面向工况**", "周期性标称控制业务集，多跳 TSN 与边缘 vPLC 算力池", "业务集与路由不变，混部 AI 算力争用、突发流与外力冲击", "柔性产线在线新增控制回路，或局部链路/节点异常存量流改道"],
             ["**三维同步变量**", "【控】周期 $T_i$、补偿增益 $K_i$；【算】速率配额 $f_i$；【网】多跳门控偏移 $\\mathbf{s}_i$", "【控】触发指示 $\\gamma_i(k)$、控制量 $u_i(k)$；【算】瞬时算力 $\\alpha_i(k)$；【网】动态带宽 $\\beta_i(k)$", "【控】过渡/新稳态增益 $(K_i^{\\mathrm{trans}}, K_i^{\\mathrm{new}})$；【算】配额微调 $\\Delta f_i$；【网】更新指示 $\\eta_i$、相位微调 $\\Delta\\mathbf{s}_i$"],
             ["**非可分载体**", "共嵌于闭环增广矩阵 $\\mathcal{A}_{\\mathrm{cl},i}(T_i, K_i, f_i, \\mathbf{s}_i)$ 的双 LMI 与可变周期 Korst 约束", "基于基准评价函数 $V_i(\\tilde{e})=\\tilde{e}^\\top P_i^* \\tilde{e}$ 的一步 CLF 衰减与触发-资源乘积容量约束", "基于实时李雅普诺夫值 $V_i(z(k_{\\mathrm{sw}}))$ 导出的安全时延偏移半径 $\\bar{\\Delta}_i(V_i)$ 与切换过渡周期无越界约束"],
@@ -264,7 +272,7 @@ def fill_section_2_contents_and_goals(doc):
 
     add_sub_heading(cell, "2.3 具体研究内容详述", level=1)
 
-    add_sub_heading(cell, "2.3.1 研究内容一：面向 TSN 的网算控静态联合调度研究（第 3 章）", level=2)
+    add_sub_heading(cell, "2.3.1 研究内容一：面向应用确定性的 TSN 网算控协同配置研究（第 3 章）", level=2)
     add_body_para(
         cell,
         "针对产线部署期 $N$ 条异构闭环回路共享车间多跳 IEEE 802.1Qbv TSN 网络与单台多核边缘服务器（vPLC 资源池）的全局准入与静态配置问题，重点开展四方面研究：（1）**端到端时序约束与边缘算力建模**：基于中间交换机零等待（No-Wait）转发机制建立从传感采样起点、上行多跳门控传输、边缘容器确定性计算速率配额求解到下行多跳门控传输的端到端时序关系；利用下行首跳 TSN 门控定时开启特性吸收边缘 CPU 执行耗时波动，使部署期闭环总时延 $\\tau_i$ 成为零抖动精确常数，并将非线性计算耗时约束 $t_i^{\\mathrm{c}} \\ge c_i / f_i$ 重构为旋转二阶锥约束。（2）**单周期内输入时延离散建模与增益整定**：针对 $0 < \\tau_i < T_i$ 引起的单控制周期内新旧指令分段作用效应，推导增广离散状态空间模型；引入利用本地已知上一周期指令、零额外通信开销的时延补偿型增广状态反馈 $u_i(k) = -K_{x,i}x_i(k) - K_{u,i}u_i(k-1)$，通过无附加结构保守性的 Schur 补线性化将稳态协方差界、跨周期公平衰减率 $\\gamma_i^{\\mathrm{stab}}(T_i) = e^{-\\chi_i T_i}$ 及执行器功率界转化为凸半定规划（SDP），离线构建所有固定增益退化曲线的最优下包络——最优控制误差曲线 $J_i^*(T_m, \\vartheta)$，并严格证明协方差上界之逆 $P_i^* = (\\Sigma_i^*)^{-1}$ 构成合格的跨章李雅普诺夫稳定证书。（3）**面向可变周期的多跳门控无冲突线性约束**：将固定周期下的经典 Korst 模最大公约数（GCD）周期窗口无冲突充要定理推广至控制周期 $T_i$ 作为离散决策变量的场景，通过单整数商变量与周期独热选择变量 $b_{i,m}$ 的 Big-M 耦合建立紧凑混合整数线性防冲突约束，并引入固定偏移保护伪流隔离非实时背景业务。（4）**基于 CUC–CNC 共识 ADMM 的联合求解算法**：针对门控整数变量与控制矩阵指数 $e^{A_i(T_i-\\tau_i)}$ 紧耦合难题，设计对齐 IEEE 802.1Qcc 架构的 CUC（并行查表更新期望周期与时延）与 CNC（求解集中式 MISOCP 编排算力与门控）双侧交替协调算法，通过时延乘子 $\\lambda_i$ 与周期乘子 $\\mu_i$ 双向反馈，实现“以控让资源、以算补网、以网补算”的全局协同寻优。"
@@ -276,10 +284,10 @@ def fill_section_2_contents_and_goals(doc):
         "针对产线常态运行期面临的物理工况外力冲击、通用边缘节点混部工业 AI 推理任务突发抢占算力池 $F_{\\mathrm{avail}}(k)$ 以及车间突发业务流（如高优报警与视觉抓拍流）挤占共享链路可用带宽 $B_{\\mathrm{avail}}(k)$ 三重实时随机扰动，重点开展三方面研究：（1）**含按需触发与动态时延的误差演化建模**：在每个控制周期同步引入控维闭环触发开关 $\\gamma_i(k) \\in \\{0,1\\}$ 与在线控制量 $u_i(k)$、算维瞬时算力配额 $\\alpha_i(k)$ 及网维动态传输带宽 $\\beta_i(k)$；当 $\\gamma_i(k)=0$ 时平稳回路跳过本周期网络传输并由执行器维持本地预测保持输入，当 $\\gamma_i(k)=1$ 时定量刻画 $\\alpha_i(k)$ 对在线计算时延与有限步迭代求解截断误差上界 $\\varepsilon_i(\\alpha_i)$ 的双重作用。（2）**基于李雅普诺夫衰减约束的在线联合调度模型**：直接以研究点一输出的 $V_i(\\tilde{e}_i(k)) = \\tilde{e}_i(k)^\\top P_i^* \\tilde{e}_i(k)$ 作为实时稳定性评价函数，将运行态应用确定性转化为一步条件期望李雅普诺夫值以不低于 $\\sigma_i = 1 - e^{-2\\chi_i T_i^*}$ 速率衰减的不等式约束，联立触发-算力乘积容量约束 $\\sum_i \\gamma_i \\alpha_i \\le F_{\\mathrm{avail}}(k)$ 与触发-带宽乘积容量约束 $\\sum_i \\gamma_i \\beta_i \\le B_{\\mathrm{avail}}(k)$，自然实现“平稳低误差回路按需休眠让出资源，高危紧迫回路获得集中算网保障以抑制超差”的跨回路实时互济。（3）**基于变量替换凸化与一阶展开的快速求解算法**：引入有效资源辅助变量替换 $\\tilde{\\alpha}_i = \\gamma_i \\alpha_i, \\tilde{\\beta}_i = \\gamma_i \\beta_i$ 将非凸离散-连续乘积与倒数时延约束精确化为线性容量约束与旋转二阶锥，并围绕静态基准时延 $\\tau_i^*$ 对输入矩阵 $\\Gamma_{i,0}(T_i^*, \\tau_i)$ 作一阶泰勒灵敏度展开，将原问题紧致转化为单步凸二阶锥规划（SOCP）配合李雅普诺夫紧迫度排序取整，保障亚毫秒级在线执行。"
     )
 
-    add_sub_heading(cell, "2.3.3 研究内容三：业务与拓扑变更下网算控增量重构调度研究（第 5 章）", level=2)
+    add_sub_heading(cell, "2.3.3 研究内容三：业务与拓扑变更下网算控无扰增量重配研究（第 5 章）", level=2)
     add_body_para(
         cell,
-        "针对产线长期连续生产中柔性换型新增控制回路集合 $\\mathcal{N}_{\\mathrm{new}}$ 在线准入以及局部链路/边缘节点故障迫使受波及回路集合 $\\mathcal{N}_{\\mathrm{aff}}$ 紧急切换备用路径两类离散结构变更事件，重点开展三方面研究：（1）**门控相位平移冲击分析与安全偏移半径推导**：定量剖析切换生效时刻 $k_{\\mathrm{sw}}$ 未受故障直接波及的在运存量回路 $i \\in \\mathcal{N}_{\\mathrm{keep}}$ 发生门控相位平移 $\\Delta\\mathbf{s}_i$ 与算力微调 $\\Delta f_i$ 时引发的单周期过渡时延 $\\tau_i^{\\mathrm{trans}}$ 动力学效应；读取研究点二实时上报的李雅普诺夫状态值 $V_i(z_i(k_{\\mathrm{sw}}))$，结合安全不变集阈值 $\\bar{V}_i^{\\mathrm{safe}}$ 推导出关于当前李雅普诺夫值单调递减的安全时延偏移容忍半径 $\\bar{\\Delta}_i(V_i(k_{\\mathrm{sw}}))$。（2）**基于安全偏移半径与最小改动的增量重构模型**：引入存量回路二元更新指示变量 $\\eta_i \\in \\{0,1\\}$，通过耦合约束 $|\\tau_i^{\\mathrm{new}} - \\tau_i^{\\mathrm{old}}| \\le \\bar{\\Delta}_i(V_i)\\eta_i$ 自动将刚受外力扰动的高危紧迫存量回路保持固定为 $\\eta_i = 0$（零相位扰动保护），仅允许平稳低误差存量回路在安全半径内适度平移门控窗口或让出部分算力以拼出连续可行空间，同时在目标函数中对 $\\eta_i$、$\\|\\Delta\\mathbf{s}_i\\|_1$ 与 $|\\Delta f_i|$ 施加稀疏惩罚以最小化全网交换机 GCL 更新信令开销。（3）**控制裕度预筛加速与无扰增益切换（Bumpless Transfer）**：先按实时李雅普诺夫值与链路相关性预筛冻结无关存量整数变量以压缩增量 MISOCP 求解规模至百毫秒级，再对发生时延微调的回路同步求解过渡周期补偿增益 $K_i^{\\mathrm{trans}}$ 与新稳态增益 $K_i^{\\mathrm{new}}$，消除切换瞬态冲击并将刷新后的李雅普诺夫矩阵 $P_i^{\\mathrm{new}}$ 更新并反馈至研究点二。"
+        "针对产线长期连续生产中柔性换型新增控制回路集合 $\\mathcal{N}_{\\mathrm{new}}$ 在线准入以及局部链路/边缘节点故障迫使受波及回路集合 $\\mathcal{N}_{\\mathrm{aff}}$ 紧急切换备用路径两类离散结构变更事件，重点开展三方面研究：（1）**门控相位平移冲击分析与安全偏移半径推导**：定量剖析切换生效时刻 $k_{\\mathrm{sw}}$ 未受故障直接波及的在运存量回路 $i \\in \\mathcal{N}_{\\mathrm{keep}}$ 发生门控相位平移 $\\Delta\\mathbf{s}_i$ 与算力微调 $\\Delta f_i$ 时引发的单周期过渡时延 $\\tau_i^{\\mathrm{trans}}$ 动力学效应；读取研究点二实时上报的李雅普诺夫状态值 $V_i(z_i(k_{\\mathrm{sw}}))$，结合安全不变集阈值 $\\bar{V}_i^{\\mathrm{safe}}$ 推导出关于当前李雅普诺夫值单调递减的安全时延偏移容忍半径 $\\bar{\\Delta}_i(V_i(k_{\\mathrm{sw}}))$。（2）**基于安全偏移半径与最小改动的增量重配模型**：引入存量回路二元更新指示变量 $\\eta_i \\in \\{0,1\\}$，通过耦合约束 $|\\tau_i^{\\mathrm{new}} - \\tau_i^{\\mathrm{old}}| \\le \\bar{\\Delta}_i(V_i)\\eta_i$ 自动将刚受外力扰动的高危紧迫存量回路保持固定为 $\\eta_i = 0$（零相位扰动保护），仅允许平稳低误差存量回路在安全半径内适度平移门控窗口或让出部分算力以拼出连续可行空间，同时在目标函数中对 $\\eta_i$、$\\|\\Delta\\mathbf{s}_i\\|_1$ 与 $|\\Delta f_i|$ 施加稀疏惩罚以最小化全网交换机 GCL 更新信令开销。（3）**控制裕度预筛加速与无扰增益切换（Bumpless Transfer）**：先按实时李雅普诺夫值与链路相关性预筛冻结无关存量整数变量以压缩增量 MISOCP 求解规模至百毫秒级，再对发生时延微调的回路同步求解过渡周期补偿增益 $K_i^{\\mathrm{trans}}$ 与新稳态增益 $K_i^{\\mathrm{new}}$，消除切换瞬态冲击并将刷新后的李雅普诺夫矩阵 $P_i^{\\mathrm{new}}$ 更新并反馈至研究点二。"
     )
 
     add_sub_heading(cell, "2.4 拟解决的关键科学问题", level=1)

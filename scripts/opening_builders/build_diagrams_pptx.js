@@ -107,7 +107,7 @@ function buildSlide1_OverallFramework(pres) {
     {
       x: x1,
       stage: "阶段一：部署期（第 3 章）",
-      title: "网算控静态联合调度",
+      title: "应用确定性网算控协同配置",
       vars: joinRuns(
         rt("[控] ", { fontSize: 10.2, bold: true, color: "1F4E79" }),
         rt("周期 $T_i$、增益 $K_i$\n", { fontSize: 10.2 }),
@@ -149,7 +149,7 @@ function buildSlide1_OverallFramework(pres) {
     {
       x: x3,
       stage: "阶段三：变更期（第 5 章）",
-      title: "网算控增量重构调度",
+      title: "网算控无扰增量重配",
       vars: joinRuns(
         rt("[控] ", { fontSize: 10.2, bold: true, color: "1F4E79" }),
         rt("无扰/新增益 $(K_i^{tr}, K_i^{new})$\n", { fontSize: 10.0 }),
@@ -160,7 +160,7 @@ function buildSlide1_OverallFramework(pres) {
       ),
       mech: joinRuns(
         rt("耦合机理：\n", { fontSize: 10.0, bold: true }),
-        rt("依 $V_i(k_{sw})$ 定半径，固定高危、微调宽裕", { fontSize: 9.8 })
+        rt("依 $V_i(k_{sw})$ 定半径，固定高危、微调宽裕", { fontSize: 9.2 })
       ),
       algo: joinRuns(
         rt("裕度预筛 + 增量 MISOCP\n", { fontSize: 10.4, bold: true, color: "1F4E79" }),
@@ -176,7 +176,7 @@ function buildSlide1_OverallFramework(pres) {
     addBox(slide, pres, c.x + 0.08, 0.98, colW - 0.16, 0.52, "D9E1F2", "000000", 1.0, false);
     slide.addText(joinRuns(
       rt(c.stage + "\n", { fontSize: 9.2, color: "262626" }),
-      rt(c.title, { fontSize: 11.4, bold: true, color: "000000" })
+      rt(c.title, { fontSize: 10.6, bold: true, color: "000000" })
     ), { x: c.x + 0.12, y: 0.98, w: colW - 0.24, h: 0.52, align: "center", valign: "middle", margin: 0 });
 
     addBox(slide, pres, c.x + 0.08, 1.56, colW - 0.16, 0.92, "FFFFFF", "000000", 0.9, false);
@@ -208,9 +208,9 @@ function buildSlide1_OverallFramework(pres) {
 
   // Bottom Physical System Layer (y: 4.72..5.86, h=1.14)
   addBox(slide, pres, 0.25, 4.72, 8.10, 1.14, "FFFFFF", "000000", 1.0, true);
-  addBox(slide, pres, 1.66, 4.60, 2.48, 0.24, "FFFFFF", "000000", 0.85, false);
-  slide.addText("底层物理映射（Python 闭环仿真）", {
-    x: 1.68, y: 4.60, w: 2.44, h: 0.24, fontFace: CN_FONT, fontSize: 9.2, bold: true, color: "000000", align: "center", valign: "middle", margin: 0,
+  addBox(slide, pres, 2.24, 4.60, 1.32, 0.24, "FFFFFF", "000000", 0.85, false);
+  slide.addText("底层物理映射", {
+    x: 2.26, y: 4.60, w: 1.28, h: 0.24, fontFace: CN_FONT, fontSize: 9.4, bold: true, color: "000000", align: "center", valign: "middle", margin: 0,
   });
 
   // 3 Physical Blocks: w1=2.18, gap=0.62, w2=2.36, gap=0.62, w3=2.12 => total 7.90 (x: 0.35..8.25)
@@ -388,7 +388,7 @@ function buildSlide2_Point1Architecture(pres) {
     rt("$|τ_i - ϑ_i| ≤ ε$ 且 $b_i = b̂_i$ 后重解 SDP，输出 $(T_i^*, K_i^*, f_i^*, \\mathrm{GCL})$ 与证书 $P_i^* = (Σ_i^*)^{-1}$", { fontSize: 9.7 })
   ), { x: 0.72, y: 5.24, w: 7.46, h: 0.50, align: "left", valign: "middle", margin: 0 });
 
-  slide.addText("图 3-1  面向 TSN 的单周期端到端时序与 CUC–CNC 双共识联合调度架构。", {
+  slide.addText("图 3-1  面向 TSN 的单周期端到端时序与 CUC–CNC 双共识协同配置架构。", {
     x: 0.25, y: 5.96, w: 8.10, h: 0.34, fontFace: "SimSun", fontSize: 11, color: "000000", align: "center", valign: "middle", margin: 0,
   });
 }
@@ -499,7 +499,7 @@ function buildSlide3_PainPointComparison(pres) {
     rt("三维协同优势（面向应用确定性）：\n", { fontSize: 10.6, bold: true, color: "1E5631" }),
     rt("1. 时延域扩 2–6 倍：", { fontSize: 9.9, bold: true }), rt("1 ms 周期 0.16→0.98 ms\n", { fontSize: 9.7 }),
     rt("2. 双向跨维互补：", { fontSize: 9.9, bold: true }), rt("以控让资源、以算补网\n", { fontSize: 9.7 }),
-    rt("3. 全周期闭环：", { fontSize: 9.9, bold: true }), rt("高准入、抗抢占、平滑重构", { fontSize: 9.7 })
+    rt("3. 全周期闭环：", { fontSize: 9.9, bold: true }), rt("高准入、抗抢占、无扰重配", { fontSize: 9.7 })
   ), { x: 4.68, y: 4.16, w: 3.42, h: 1.44, align: "left", valign: "middle", paraSpaceAfter: 3, margin: 0 });
 
   slide.addText("图 1-1  传统“三步串行分开调度”与本文“网算控三维非可分联合调度”机理对比。", {

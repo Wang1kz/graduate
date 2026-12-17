@@ -57,7 +57,7 @@ def fill_section_3_scheme_and_feasibility(doc):
             ["$\\tau_i, \\vartheta_i, \\lambda_i, \\mu_i$", "算网实际闭环总时延、控制期望拷贝时延，及共识 ADMM 的时延与周期对偶乘子", "研究点一（耦合）"],
             ["$\\Sigma_i^*, P_i^*=(\\Sigma_i^*)^{-1}$", "静态部署期求得的增广状态稳态协方差上界，及其逆矩阵构成的跨章李雅普诺夫矩阵", "**跨章衔接接口**"],
             ["$\\gamma_i(k), u_i(k), \\alpha_i(k), \\beta_i(k)$", "运行期第 $k$ 个控制周期闭环触发指示 $\\gamma_i\\in\\{0,1\\}$、在线控制量、瞬时算力配额与动态传输带宽", "研究点二（三维）"],
-            ["$\\eta_i, \\Delta\\mathbf{s}_i, \\Delta f_i, \\bar{\\Delta}_i(V_i)$", "存量回路门控更新指示 $\\eta_i\\in\\{0,1\\}$、门控与算力微调量，及实时李雅普诺夫值决定的安全偏移半径", "研究点三（重构）"],
+            ["$\\eta_i, \\Delta\\mathbf{s}_i, \\Delta f_i, \\bar{\\Delta}_i(V_i)$", "存量回路门控更新指示 $\\eta_i\\in\\{0,1\\}$、门控与算力微调量，及实时李雅普诺夫值决定的安全偏移半径", "研究点三（重配）"],
         ],
         col_widths_dxa=[1950, 5250, 1760],
         col_aligns=["center", "left", "center"],
@@ -67,7 +67,7 @@ def fill_section_3_scheme_and_feasibility(doc):
     add_sub_heading(cell, "3.2 各研究点技术路线、理论建模与求解计算步骤", level=1)
 
     # --- 3.2.1 Point 1 ---
-    add_sub_heading(cell, "3.2.1 研究点一技术路线与建模计算：面向 TSN 的网算控静态联合调度", level=2)
+    add_sub_heading(cell, "3.2.1 研究点一技术路线与建模计算：面向应用确定性的 TSN 网算控协同配置", level=2)
     add_body_para(
         cell,
         "研究点一的单周期端到端时序关系与共识 ADMM 交替求解流水线如图 3-1 所示。具体建模与求解分四步展开："
@@ -76,7 +76,7 @@ def fill_section_3_scheme_and_feasibility(doc):
     add_figure(
         cell,
         FIG_3_1,
-        "图 3-1  面向 TSN 的单周期端到端时序与 CUC–CNC 双共识联合调度架构。",
+        "图 3-1  面向 TSN 的单周期端到端时序与 CUC–CNC 双共识协同配置架构。",
         width_cm=15.4,
     )
 
@@ -138,7 +138,7 @@ def fill_section_3_scheme_and_feasibility(doc):
     )
     add_body_para(
         cell,
-        "由此建立面向应用确定性的网算控静态联合调度问题 $\\mathcal{P}_{\\mathrm{static}}$（受限于式 (3-1)~(3-5) 及非 TT 保护伪流约束）："
+        "由此建立面向应用确定性的网算控应用确定性网算控协同配置问题 $\\mathcal{P}_{\\mathrm{static}}$（受限于式 (3-1)~(3-5) 及非 TT 保护伪流约束）："
     )
     add_numbered_eq(
         cell,
@@ -164,7 +164,7 @@ def fill_section_3_scheme_and_feasibility(doc):
 
     add_algorithm_box(
         cell,
-        "算法 3-1  基于 CUC–CNC 共识 ADMM 的网算控静态联合调度算法",
+        "算法 3-1  基于 CUC–CNC 共识 ADMM 的网算控应用确定性网算控协同配置算法",
         [
             "**Input:** 拓扑 $\\mathcal{G}=(\\mathcal{V},\\mathcal{E})$，对象动力学与业务参数 $\\{A_i, B_i, W_{c,i}, Q_i, c_i, L_i\\}$，确定性约束 $\\{\\chi_i, \\epsilon_i^{\\mathrm{tol}}, \\bar{u}_i\\}$",
             "**Output:** 最优周期 $T_i^*$、补偿增益 $K_i^*$、速率配额 $f_i^*$、门控表 $\\mathrm{GCL}(\\mathbf{s}_i^*)$ 及跨章李雅普诺夫矩阵 $P_i^*$",
@@ -216,10 +216,10 @@ def fill_section_3_scheme_and_feasibility(doc):
     )
 
     # --- 3.2.3 Point 3 ---
-    add_sub_heading(cell, "3.2.3 研究点三技术路线与建模计算：业务与拓扑变更下网算控增量重构调度", level=2)
+    add_sub_heading(cell, "3.2.3 研究点三技术路线与建模计算：业务与拓扑变更下网算控无扰增量重配", level=2)
     add_body_para(
         cell,
-        "在变更切换周期 $k_{\\mathrm{sw}}$，记待排全集为 $\\mathcal{N}_{\\mathrm{all}} = \\mathcal{N}_{\\mathrm{keep}} \\cup \\mathcal{N}_{\\mathrm{aff}} \\cup \\mathcal{N}_{\\mathrm{new}}$。存量正常回路 $i \\in \\mathcal{N}_{\\mathrm{keep}}$ 引入更新指示 $\\eta_i \\in \\{0,1\\}$，依据研究点二上报的实时李雅普诺夫值 $V_i(k_{\\mathrm{sw}}) = z_i(k_{\\mathrm{sw}})^\\top P_i^* z_i(k_{\\mathrm{sw}})$ 与安全阈值 $\\bar{V}_i^{\\mathrm{safe}}$，由单周期无越界过渡条件导出安全时延偏移容忍半径 $\\bar{\\Delta}_i(V_i(k_{\\mathrm{sw}}))$，并建立最小扰动增量重构优化模型 $\\mathcal{P}_{\\mathrm{reconf}}$："
+        "在变更切换周期 $k_{\\mathrm{sw}}$，记待排全集为 $\\mathcal{N}_{\\mathrm{all}} = \\mathcal{N}_{\\mathrm{keep}} \\cup \\mathcal{N}_{\\mathrm{aff}} \\cup \\mathcal{N}_{\\mathrm{new}}$。存量正常回路 $i \\in \\mathcal{N}_{\\mathrm{keep}}$ 引入更新指示 $\\eta_i \\in \\{0,1\\}$，依据研究点二上报的实时李雅普诺夫值 $V_i(k_{\\mathrm{sw}}) = z_i(k_{\\mathrm{sw}})^\\top P_i^* z_i(k_{\\mathrm{sw}})$ 与安全阈值 $\\bar{V}_i^{\\mathrm{safe}}$，由单周期无越界过渡条件导出安全时延偏移容忍半径 $\\bar{\\Delta}_i(V_i(k_{\\mathrm{sw}}))$，并建立最小扰动增量重配优化模型 $\\mathcal{P}_{\\mathrm{reconf}}$："
     )
     add_numbered_eq(
         cell,
@@ -278,11 +278,11 @@ def fill_section_4_innovations(doc):
 
     add_body_para(
         cell,
-        "围绕新型工业网络从“单段网络传输确定性”向“全周期端到端应用确定性”演进的核心需求，本课题预期在系统机理表征、跨时间尺度模型承接与在线重构机制三个方面形成如下创新点："
+        "围绕新型工业网络从“单段网络传输确定性”向“全周期端到端应用确定性”演进的核心需求，本课题预期在系统机理表征、跨时间尺度模型承接与在线重配机制三个方面形成如下创新点："
     )
     add_body_para(
         cell,
-        "**1. 提出面向应用确定性的多跳 TSN 网算控静态联合调度模型与 CUC–CNC 共识 ADMM 交替求解机制（机理与静态建模创新）**：针对现有控制驱动型 TSN 雾计算排表研究（如 Barzegaran 与 Pop [22]）将控制器采样周期与反馈增益离线固定在优化环外导致可行域显著受限的问题，本文利用下行首跳 IEEE 802.1Qbv 门控定时发包特性彻底吸收边缘计算耗时抖动，并引入零额外通信开销的上一周期指令补偿增广状态反馈 $u_i(k) = -K_{x,i}x_i(k) - K_{u,i}u_i(k-1)$，消除了传统静态输出反馈 LMI 必须强制块对角结构带来的附加保守性，构造出所有固定增益退化曲线的最优下包络——最优控制误差曲线 $J_i^*(T_i, \\vartheta_i)$；同时将经典 Korst 周期无冲突定理推广至谐波周期可变场景，设计对齐 IEEE 802.1Qcc 控制面的时延-周期双变量共识 ADMM 算法，通过拉格朗日对偶乘子双向反馈实现控制整定与算网 MISOCP 编排的全局协同收敛。"
+        "**1. 提出面向应用确定性的多跳 TSN 网算控协同配置模型与 CUC–CNC 共识 ADMM 交替求解机制（机理与静态建模创新）**：针对现有控制驱动型 TSN 雾计算排表研究（如 Barzegaran 与 Pop [22]）将控制器采样周期与反馈增益离线固定在优化环外导致可行域显著受限的问题，本文利用下行首跳 IEEE 802.1Qbv 门控定时发包特性彻底吸收边缘计算耗时抖动，并引入零额外通信开销的上一周期指令补偿增广状态反馈 $u_i(k) = -K_{x,i}x_i(k) - K_{u,i}u_i(k-1)$，消除了传统静态输出反馈 LMI 必须强制块对角结构带来的附加保守性，构造出所有固定增益退化曲线的最优下包络——最优控制误差曲线 $J_i^*(T_i, \\vartheta_i)$；同时将经典 Korst 周期无冲突定理推广至谐波周期可变场景，设计对齐 IEEE 802.1Qcc 控制面的时延-周期双变量共识 ADMM 算法，通过拉格朗日对偶乘子双向反馈实现控制整定与算网 MISOCP 编排的全局协同收敛。"
     )
     add_body_para(
         cell,
@@ -290,7 +290,7 @@ def fill_section_4_innovations(doc):
     )
     add_body_para(
         cell,
-        "**3. 提出融合实时控制裕度安全偏移半径预筛与切换周期无扰增益切换的不停产增量重构方法（在线平滑重构创新）**：针对柔性产线在线新增工位回路与局部链路故障改道中“存量流全部固定导致碎片阻塞、准入率低”与“全网全局重排引发在运设备相位跳变震荡”的两难矛盾，本文首次将运行期实时监测的控制李雅普诺夫函数值引入 TSN 与边缘算力增量重排约束，定量导出关于当前李雅普诺夫值单调递减的安全时延偏移容忍半径 $\\bar{\\Delta}_i(V_i)$；建立了“高危存量回路保持参数固定以实现零扰动保护 + 平稳存量回路安全半径内进行稀疏微调 + 切换过渡周期与新稳态增益同步无扰切换（Bumpless Transfer）”的三维增量重构机制，在零停产、零超差与极低门控表更新开销下完成系统结构平滑演进。"
+        "**3. 提出融合实时控制裕度安全偏移半径预筛与切换周期无扰增益切换的不停产无扰增量重配方法（在线无扰重配创新）**：针对柔性产线在线新增工位回路与局部链路故障改道中“存量流全部固定导致碎片阻塞、准入率低”与“全网全局重排引发在运设备相位跳变震荡”的两难矛盾，本文首次将运行期实时监测的控制李雅普诺夫函数值引入 TSN 与边缘算力增量重排约束，定量导出关于当前李雅普诺夫值单调递减的安全时延偏移容忍半径 $\\bar{\\Delta}_i(V_i)$；建立了“高危存量回路保持参数固定以实现零扰动保护 + 平稳存量回路安全半径内进行稀疏微调 + 切换过渡周期与新稳态增益同步无扰切换（Bumpless Transfer）”的三维增量重配机制，在零停产、零超差与极低门控表更新开销下完成系统结构平滑演进。"
     )
 
 
@@ -371,7 +371,7 @@ def fill_section_6_work_plan(doc):
         ),
         (
             "2027.08 – 2027.10",
-            "开展研究点三（业务与拓扑变更下增量重构调度）研究：开发实时稳定裕度安全偏移半径预筛增量 MISOCP 与切换过渡周期无扰增益切换模块。",
+            "开展研究点三（业务与拓扑变更下无扰增量重配）研究：开发实时稳定裕度安全偏移半径预筛增量 MISOCP 与切换过渡周期无扰增益切换模块。",
             "完成在线新增工位与链路故障改道实验，打通三阶段全周期代码库。",
         ),
         (
