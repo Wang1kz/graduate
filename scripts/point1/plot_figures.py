@@ -2,7 +2,14 @@
 """
 研究点一 · 第 3 章出版级实验结果绘图模块（纯读取 `figures/point1/data/*.csv` 真实实验数据）
 ============================================================================================
-严格遵循北京邮电大学表扬学位论文图表规范与学术出版物结果数据可追溯规范：
+全套 5 张学术图表体系（其中前 3 张均为与 B1~B4 先前基线方案的正面多维硬指标对比）：
+  - 图 3-2 (`fig3_2_capacity_and_cost`)       : 五方案最大可准入业务容量对比 & 并发回路规模-总代价演化曲线；
+  - 图 3-3 (`fig3_3_cost_breakdown_and_margin`): 五方案三维分项代价堆叠拆解 & 瓶颈回路误差占容差红线比例演化；
+  - 图 3-4 (`fig3_4_multischeme_closed_loop_aod`): 微秒级 802.1Qbv + 连续物理闭环仿真下五方案实测位置误差容差占比对比 & 时域响应波形；
+  - 图 3-5 (`fig3_5_admm_convergence_and_gap`) : CUC–CNC 双共识 ADMM 时延残差收敛轨迹 & 不分解集中式全局最优理论基准对比；
+  - 图 3-6 (`fig3_6_resource_allocation_and_gcl`): 三类异构设备“削慢济快”算力倾斜对比 & 500μs 局部门控表与连续 6 拍门控互补消抖实测。
+
+严格遵循北京邮电大学表扬学位论文图表规范：
   1) 1.0pt 四面全闭合黑色实线外框 + 朝内刻度线（direction='in', top=True, right=True）+ 浅灰虚线网格；
   2) 中文宋体（SimSun）+ 英文/数学 STIX LaTeX 斜体上下标（严禁裸露下划线）；
   3) 折线采用“配色 + 线型 + 空心几何 Marker”三重冗余区分；柱状图采用“黑实线描边 + 差异化斜线/网格 Hatching”，黑白打印完全可辨；
@@ -10,12 +17,13 @@
 """
 import csv
 import os
-from typing import Dict, List
+from typing import List
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
+from matplotlib.ticker import FixedFormatter, FixedLocator, NullLocator
 import numpy as np
 
 
@@ -52,6 +60,14 @@ SCHEME_META = [
     ("B4_NoKu",     r"B4 消融无补偿 ($K_u=0$)",     "#70AD47", "+++",  "-.", "D"),
     ("Proposed_3D", r"本文 三维协同 ($K=[K_x,K_u]$)", "#2F5597", "///",  "-",  "o"),
 ]
+
+LINE_COLORS = {
+    "B1_Serial": "#666666",
+    "B2_NetComp": "#C55A11",
+    "B3_CommCtrl": "#5B6FB6",
+    "B4_NoKu": "#2E8B57",
+    "Proposed_3D": "#1F4E79",
+}
 
 
 def plot_fig3_2_capacity_and_cost(data_dir: str, out_dir: str) -> List[str]:
@@ -93,13 +109,6 @@ def plot_fig3_2_capacity_and_cost(data_dir: str, out_dir: str) -> List[str]:
     _style_ax(ax, grid_axis="both")
     n_unique = sorted({int(r["n_loops"]) for r in cost_rows})
 
-    line_colors = {
-        "B1_Serial": "#666666",
-        "B2_NetComp": "#C55A11",
-        "B3_CommCtrl": "#5B6FB6",
-        "B4_NoKu": "#2E8B57",
-        "Proposed_3D": "#1F4E79",
-    }
     ymax_c = 0.0
     for skey, label, _bcol, _ht, ls, mk in SCHEME_META:
         xs, ys = [], []
@@ -113,10 +122,9 @@ def plot_fig3_2_capacity_and_cost(data_dir: str, out_dir: str) -> List[str]:
             lw = 2.1 if skey == "Proposed_3D" else 1.45
             ax.plot(
                 xs, ys, linestyle=ls, marker=mk, ms=5.5,
-                mfc="#FFFFFF" if skey != "Proposed_3D" else line_colors[skey],
-                mew=1.2, lw=lw, color=line_colors[skey], label=label, zorder=4 if skey == "Proposed_3D" else 3,
+                mfc="#FFFFFF" if skey != "Proposed_3D" else LINE_COLORS[skey],
+                mew=1.2, lw=lw, color=LINE_COLORS[skey], label=label, zorder=4 if skey == "Proposed_3D" else 3,
             )
-            # 若在中途因不可行而截断，在最后一个可行点右侧标记不可行截止
             if xs[-1] < n_unique[-1]:
                 ax.scatter([xs[-1]], [ys[-1]], s=55, facecolors="none", edgecolors="#C00000", linewidths=1.2, zorder=5)
 
@@ -137,15 +145,238 @@ def plot_fig3_2_capacity_and_cost(data_dir: str, out_dir: str) -> List[str]:
     return [p_png, p_pdf]
 
 
-def plot_fig3_3_admm_convergence_and_gap(data_dir: str, out_dir: str) -> List[str]:
-    """图 3-3：双共识 ADMM 毫秒级收敛轨迹与不分解集中式全局最优基准对比。"""
+def plot_fig3_3_cost_breakdown_and_margin(data_dir: str, out_dir: str) -> List[str]:
+    """图 3-3（五方案对比 ②）：三维分项代价堆叠拆解与瓶颈回路稳态误差占容差红线比例演化。"""
+    bd_rows = _read_csv(os.path.join(data_dir, "exp2b_breakdown_f34.csv"))
+    cost_rows = _read_csv(os.path.join(data_dir, "exp2_cost_vs_loops.csv"))
+
+    fig, axes = plt.subplots(1, 2, figsize=(13.6, 5.1), dpi=300)
+    fig.subplots_adjust(bottom=0.25, wspace=0.24)
+
+    # --- (a) N=6 与 N=8 (F_max=3.4) 下五方案三维分项代价堆叠柱状图 ---
+    ax = axes[0]
+    _style_ax(ax, grid_axis="y")
+    short_names = ["B1 串行", "B2 算网", "B3 通控", "B4 无补偿", "本文协同"]
+    scheme_keys = [m[0] for m in SCHEME_META]
+
+    x_left = np.arange(5, dtype=float)
+    x_right = np.arange(5, dtype=float) + 6.1
+    all_x = np.concatenate([x_left, x_right])
+    bar_w = 0.62
+
+    ymax_bd = 0.0
+    for grp_idx, (n_val, xs_grp) in enumerate([(6, x_left), (8, x_right)]):
+        for k_i, skey in enumerate(scheme_keys):
+            rec = next((r for r in bd_rows if int(r["n_loops"]) == n_val and r["method"] == skey), None)
+            xpos = xs_grp[k_i]
+            if rec is None or int(rec["feasible"]) == 0:
+                ax.scatter([xpos], [0.22], marker="X", s=65, color="#C00000", zorder=5)
+                ax.text(xpos, 0.42, "超差\n淘汰", ha="center", va="bottom", fontsize=7.6,
+                        color="#C00000", fontweight="bold")
+                continue
+
+            c_ctrl = float(rec["obj_ctrl"])
+            c_cpu = float(rec["obj_cpu"])
+            c_net = float(rec["obj_net"])
+            c_tot = float(rec["obj_total"])
+            ymax_bd = max(ymax_bd, c_tot)
+
+            lbl_ctrl = "控制跟踪误差代价" if (grp_idx == 0 and k_i == 0) else None
+            lbl_cpu = "边缘算力占用代价" if (grp_idx == 0 and k_i == 0) else None
+            lbl_net = "TSN 门控带宽代价" if (grp_idx == 0 and k_i == 0) else None
+
+            lw_edge = 1.25 if skey == "Proposed_3D" else 0.85
+            ax.bar(xpos, c_ctrl, bar_w, bottom=0.0, color="#2F5597", edgecolor="#000000",
+                   linewidth=lw_edge, hatch="///", label=lbl_ctrl, zorder=3)
+            ax.bar(xpos, c_cpu, bar_w, bottom=c_ctrl, color="#F4B183", edgecolor="#000000",
+                   linewidth=lw_edge, hatch="...", label=lbl_cpu, zorder=3)
+            ax.bar(xpos, c_net, bar_w, bottom=c_ctrl + c_cpu, color="#A9D18E", edgecolor="#000000",
+                   linewidth=lw_edge, hatch="\\\\\\", label=lbl_net, zorder=3)
+
+            ax.text(xpos, c_tot + 0.08, f"{c_tot:.2f}", ha="center", va="bottom",
+                    fontsize=7.9, fontweight="bold" if skey == "Proposed_3D" else "normal",
+                    color="#1F4E79" if skey == "Proposed_3D" else "#000000")
+
+    ax.axvline(5.05, color="#808080", linestyle=":", lw=1.2, zorder=2)
+    top_lim = max(ymax_bd * 1.46, 5.35)
+    ax.text(2.0, top_lim * 0.82, r"中载共同基准 ($N=6$)", ha="center", va="center",
+            fontsize=9.2, fontweight="bold", color="#333333",
+            bbox=dict(boxstyle="square,pad=0.22", facecolor="#F8F9FA", edgecolor="#BFBFBF", lw=0.7))
+    ax.text(8.1, top_lim * 0.82, r"高并发分水岭 ($N=8$)", ha="center", va="center",
+            fontsize=9.2, fontweight="bold", color="#333333",
+            bbox=dict(boxstyle="square,pad=0.22", facecolor="#F8F9FA", edgecolor="#BFBFBF", lw=0.7))
+
+    ax.set_xticks(all_x, short_names + short_names, rotation=28, ha="right", fontsize=8.4)
+    ax.set_xlim(-0.75, 10.85)
+    ax.set_ylim(0.0, top_lim)
+    ax.set_ylabel("三维归一化分项堆叠与总代价", fontsize=10.5)
+    ax.legend(fontsize=8.2, loc="upper left", ncol=3, frameon=True, edgecolor="#BFBFBF", fancybox=False, framealpha=0.96)
+    ax.text(0.5, -0.26, r"(a) 中载与高并发负载下五方案的三维分项代价堆叠拆解（$F_{\max}=3.4\ \mathrm{cores}$）。",
+            transform=ax.transAxes, ha="center", va="top", fontsize=10.5)
+
+    # --- (b) 随回路数 N 增长五方案瓶颈（最差）回路稳态误差占容差红线百分比演化 ---
+    ax = axes[1]
+    _style_ax(ax, grid_axis="both")
+    n_unique = sorted({int(r["n_loops"]) for r in cost_rows})
+
+    ax.axhspan(100.0, 122.0, facecolor="#FADBD8", alpha=0.38, zorder=1)
+    red_line = ax.axhline(100.0, color="#C00000", linestyle="-.", lw=1.6, zorder=4,
+                          label=r"应用确定性容差红线 ($100\%$)")
+    ax.text(max(n_unique) + 0.35, 103.5, "超差淘汰禁区 (>100%)", ha="right", va="bottom",
+            fontsize=8.2, color="#C00000", fontweight="bold")
+
+    for skey, label, _bcol, _ht, ls, mk in SCHEME_META:
+        xs, ys = [], []
+        for n in n_unique:
+            rec = next((r for r in cost_rows if int(r["n_loops"]) == n and r["method"] == skey), None)
+            if rec and int(rec["feasible"]) == 1 and rec.get("worst_tol_pct", "") != "":
+                xs.append(n)
+                ys.append(float(rec["worst_tol_pct"]))
+        if xs:
+            lw = 2.1 if skey == "Proposed_3D" else 1.45
+            ax.plot(
+                xs, ys, linestyle=ls, marker=mk, ms=5.5,
+                mfc="#FFFFFF" if skey != "Proposed_3D" else LINE_COLORS[skey],
+                mew=1.2, lw=lw, color=LINE_COLORS[skey], label=label, zorder=4 if skey == "Proposed_3D" else 3,
+            )
+            if xs[-1] < n_unique[-1]:
+                ax.scatter([xs[-1]], [ys[-1]], s=55, facecolors="none", edgecolors="#C00000", linewidths=1.2, zorder=5)
+
+    ax.set_xticks(n_unique, [str(n) for n in n_unique])
+    ax.set_xlim(min(n_unique) - 0.6, max(n_unique) + 0.6)
+    ax.set_ylim(30.0, 120.0)
+    ax.set_xlabel(r"车间并发异构闭环控制回路数 $N$", fontsize=10.5)
+    ax.set_ylabel(r"瓶颈回路稳态误差占容差红线比 $\max_i (3\sigma_i/\epsilon_i^{\mathrm{tol}})$ ($\%$)", fontsize=10.2)
+    ax.legend(fontsize=7.9, loc="lower right", ncol=2, frameon=True, edgecolor="#BFBFBF", fancybox=False, framealpha=0.96)
+    ax.text(0.5, -0.26, r"(b) 并发规模增长下五方案瓶颈回路误差占容差红线比演化（$F_{\max}=2.6\ \mathrm{cores}$）。",
+            transform=ax.transAxes, ha="center", va="top", fontsize=10.5)
+
+    p_png = os.path.join(out_dir, "fig3_3_cost_breakdown_and_margin.png")
+    p_pdf = os.path.join(out_dir, "fig3_3_cost_breakdown_and_margin.pdf")
+    fig.savefig(p_png, bbox_inches="tight", dpi=300)
+    fig.savefig(p_pdf, bbox_inches="tight")
+    plt.close(fig)
+    return [p_png, p_pdf]
+
+
+def plot_fig3_4_multischeme_closed_loop_aod(data_dir: str, out_dir: str) -> List[str]:
+    """图 3-4（五方案对比 ③）：微秒级 802.1Qbv + 连续物理伺服闭环仿真下五方案实测位置误差对比与时域响应波形。"""
+    msim_rows = _read_csv(os.path.join(data_dir, "exp4_multischeme_sim_N8.csv"))
+    wf_rows = _read_csv(os.path.join(data_dir, "exp4_waveforms_L02.csv"))
+
+    fig, axes = plt.subplots(1, 2, figsize=(13.9, 5.1), dpi=300)
+    fig.subplots_adjust(bottom=0.24, wspace=0.26)
+
+    # --- (a) 五方案在三类异构设备及全车间最差瓶颈回路上的闭环实测 3σ / 容差红线 (%) 正面对比 ---
+    ax = axes[0]
+    _style_ax(ax, grid_axis="y")
+
+    categories = [
+        ("servo_max_pct",   "高精直线伺服\n(容差 20 μm)"),
+        ("robot_max_pct",   "协作机械臂\n(容差 32 μm)"),
+        ("guide_max_pct",   "柔性导引轴\n(容差 75 μm)"),
+        ("overall_worst_pct", "全车间最差\n瓶颈回路峰值"),
+    ]
+    x = np.arange(len(categories), dtype=float)
+    width = 0.155
+    cap_display = 107.0
+
+    ax.axhspan(100.0, 165.0, facecolor="#FADBD8", alpha=0.34, zorder=1)
+    ax.axhline(100.0, color="#C00000", linestyle="-.", lw=1.6, zorder=4,
+               label=r"工艺容差红线 $\epsilon_i^{\mathrm{tol}}\ (100\%)$")
+
+    for idx, (skey, label, col, hatch, _ls, _mk) in enumerate(SCHEME_META):
+        rec = next((r for r in msim_rows if r["method"] == skey), None)
+        if rec is None:
+            continue
+        raw_vals = [float(rec[col_key]) for col_key, _ in categories]
+        draw_vals = [min(v, cap_display) for v in raw_vals]
+        offset = (idx - 2.0) * width
+        bars = ax.bar(
+            x + offset, draw_vals, width, label=label,
+            color=col, edgecolor="#C00000" if any(v > 100.0 for v in raw_vals) and skey == "B1_Serial" else "#000000",
+            linewidth=0.9, hatch=hatch, zorder=3,
+        )
+        for b_i, (bar, rv) in enumerate(zip(bars, raw_vals)):
+            bx = bar.get_x() + bar.get_width() / 2.0
+            if rv > 100.0:
+                ax.text(bx, cap_display + 1.8, "失稳\n>100%", ha="center", va="bottom",
+                        fontsize=7.0, color="#C00000", fontweight="bold")
+            else:
+                ax.text(bx, rv + 1.4, f"{rv:.0f}%", ha="center", va="bottom",
+                        fontsize=7.3, fontweight="bold" if skey == "Proposed_3D" else "normal",
+                        color="#1F4E79" if skey == "Proposed_3D" else "#000000")
+
+    ax.set_xticks(x, [c[1] for c in categories], fontsize=9.2)
+    ax.set_ylim(0.0, 164.0)
+    ax.set_ylabel(r"闭环物理实测误差占容差红线比 $3\sigma_i^{\mathrm{sim}}/\epsilon_i^{\mathrm{tol}}$ ($\%$)", fontsize=10.2)
+    ax.legend(fontsize=7.8, loc="upper left", ncol=2, frameon=True, edgecolor="#BFBFBF", fancybox=False, framealpha=0.96)
+    ax.text(0.5, -0.24, r"(a) 微秒级 802.1Qbv 与连续物理闭环仿真下五方案实测位置误差对比（$N=8$）。",
+            transform=ax.transAxes, ha="center", va="top", fontsize=10.5)
+
+    # --- (b) 时域物理位置误差波形对比 ---
+    ax = axes[1]
+    _style_ax(ax, grid_axis="both")
+    ts = np.array([float(r["t_ms"]) for r in wf_rows])
+    y_ok = np.array([float(r["pos_proposed_um"]) for r in wf_rows])
+    y_mm = np.array([float(r["pos_fixed_half_budget_um"]) for r in wf_rows])
+    y_ng = np.array([float(r["pos_no_guard_band_um"]) for r in wf_rows])
+
+    def _clip_at_trip(t_arr, y_arr, trip_um=82.0):
+        over = np.where(np.abs(y_arr) >= trip_um)[0]
+        if len(over) == 0:
+            return t_arr, y_arr, None
+        k_stop = int(over[0])
+        return t_arr[: k_stop + 1], y_arr[: k_stop + 1], (t_arr[k_stop], y_arr[k_stop])
+
+    t_mm, ym_c, trip_mm = _clip_at_trip(ts, y_mm, 82.0)
+    t_ng, yn_c, trip_ng = _clip_at_trip(ts, y_ng, 82.0)
+
+    ax.plot(t_mm, ym_c, linestyle=":", lw=1.65, color="#C00000",
+            label=r"传统串行固定增益 $K(0.45T)$（时延失配震荡）", zorder=3)
+    if trip_mm is not None:
+        ax.scatter([trip_mm[0]], [trip_mm[1]], marker="X", s=65, color="#C00000", zorder=5)
+        ax.annotate("失配震荡发散", xy=trip_mm, xytext=(trip_mm[0] + 4.5, -86.0),
+                    fontsize=8.3, color="#C00000", arrowprops=dict(arrowstyle="->", color="#C00000", lw=1.0))
+
+    ax.plot(t_ng, yn_c, linestyle="--", lw=1.55, color="#C55A11",
+            label="关闭 802.1Qbv 保护带（背景大包越界侵入）", zorder=3)
+    if trip_ng is not None:
+        ax.scatter([trip_ng[0]], [trip_ng[1]], marker="X", s=65, color="#C55A11", zorder=5)
+        ax.annotate("越界失锁发散", xy=trip_ng, xytext=(trip_ng[0] + 7.5, -56.0),
+                    fontsize=8.3, color="#C55A11", arrowprops=dict(arrowstyle="->", color="#C55A11", lw=1.0))
+
+    ax.plot(ts, y_ok, linestyle="-", lw=2.05, color="#1F4E79",
+            label=r"本文三维协同（802.1Qbv 保护带 + 匹配增益 $K^*$）", zorder=4)
+
+    ax.axhline(32.0, color="#333333", linestyle="-.", lw=1.1)
+    ax.axhline(-32.0, color="#333333", linestyle="-.", lw=1.1,
+               label=r"应用确定性容差包络 $\pm\epsilon_i^{\mathrm{tol}}=\pm 32\ \mu\mathrm{m}$")
+    ax.set_xlim(0.0, 45.0)
+    ax.set_ylim(-102.0, 116.0)
+    ax.set_xlabel(r"连续物理运行时间 $t$ ($\mathrm{ms}$)", fontsize=10.5)
+    ax.set_ylabel(r"物理位置跟踪误差 $x_{1,i}(t)$ ($\mu\mathrm{m}$)", fontsize=10.5)
+    ax.legend(fontsize=7.8, loc="upper right", frameon=True, edgecolor="#BFBFBF", fancybox=False, framealpha=0.95)
+    ax.text(0.5, -0.24, r"(b) 受初始扰动下机械臂回路 L02 的连续物理位置响应波形对比（×示越界急停）。",
+            transform=ax.transAxes, ha="center", va="top", fontsize=10.5)
+
+    p_png = os.path.join(out_dir, "fig3_4_multischeme_closed_loop_aod.png")
+    p_pdf = os.path.join(out_dir, "fig3_4_multischeme_closed_loop_aod.pdf")
+    fig.savefig(p_png, bbox_inches="tight", dpi=300)
+    fig.savefig(p_pdf, bbox_inches="tight")
+    plt.close(fig)
+    return [p_png, p_pdf]
+
+
+def plot_fig3_5_admm_convergence_and_gap(data_dir: str, out_dir: str) -> List[str]:
+    """图 3-5：双共识 ADMM 亚微秒级收敛轨迹与不分解集中式全局最优理论基准对比。"""
     trace_rows = _read_csv(os.path.join(data_dir, "exp3_admm_trace.csv"))
     bench_rows = _read_csv(os.path.join(data_dir, "exp3_admm_vs_global.csv"))
 
     fig, axes = plt.subplots(1, 2, figsize=(13.4, 4.9), dpi=300)
     fig.subplots_adjust(bottom=0.23, wspace=0.25)
 
-    # --- (a) ADMM 时延共识原始残差收敛曲线 (单位与正文公式严格统一为 ms，对数纵轴 10^0 -> 10^-4 ms) ---
+    # --- (a) ADMM 时延共识原始残差收敛曲线 (单位 ms，对数纵轴 10^0 -> 10^-4 ms) ---
     ax = axes[0]
     _style_ax(ax, grid_axis="both")
     case_styles = [
@@ -166,7 +397,6 @@ def plot_fig3_3_admm_convergence_and_gap(data_dir: str, out_dir: str) -> List[st
             mew=1.2, lw=1.8, color=col, label=clab,
         )
 
-    from matplotlib.ticker import FixedFormatter, FixedLocator, NullLocator
     ax.axhline(1e-3, color="#C00000", linestyle=":", lw=1.4,
                label=r"收敛判据 $\varepsilon_{\tau}=10^{-3}\ \mathrm{ms}\ (1\ \mu\mathrm{s})$")
     ax.set_xticks(range(1, max_it + 1))
@@ -210,17 +440,17 @@ def plot_fig3_3_admm_convergence_and_gap(data_dir: str, out_dir: str) -> List[st
     ax.text(0.5, -0.23, "(b) 本文双共识分解算法与不分解集中式全局最优理论基准对比。",
             transform=ax.transAxes, ha="center", va="top", fontsize=10.5)
 
-    p_png = os.path.join(out_dir, "fig3_3_admm_convergence_and_gap.png")
-    p_pdf = os.path.join(out_dir, "fig3_3_admm_convergence_and_gap.pdf")
+    p_png = os.path.join(out_dir, "fig3_5_admm_convergence_and_gap.png")
+    p_pdf = os.path.join(out_dir, "fig3_5_admm_convergence_and_gap.pdf")
     fig.savefig(p_png, bbox_inches="tight", dpi=300)
     fig.savefig(p_pdf, bbox_inches="tight")
     plt.close(fig)
     return [p_png, p_pdf]
 
 
-def plot_fig3_4_resource_and_gcl(data_dir: str, out_dir: str) -> List[str]:
+def plot_fig3_6_resource_and_gcl(data_dir: str, out_dir: str) -> List[str]:
     """
-    图 3-4：三类异构设备分组的跨维资源倾斜对比（左）+ 500μs 局部放大门控无冲突特写（右上）+ 连续 6 拍门控互补消抖实测条带（右下）。
+    图 3-6：三类异构设备分组的跨维资源倾斜对比（左）+ 500μs 局部放大门控无冲突特写（右上）+ 连续 6 拍门控互补消抖实测条带（右下）。
     """
     alloc_path_n8 = os.path.join(data_dir, "exp4_loop_alloc_N8.csv")
     alloc_rows = _read_csv(alloc_path_n8 if os.path.exists(alloc_path_n8) else os.path.join(data_dir, "exp4_loop_alloc_N12.csv"))
@@ -257,7 +487,6 @@ def plot_fig3_4_resource_and_gcl(data_dir: str, out_dir: str) -> List[str]:
             zorder=5,
         )
 
-    # 绘制分组竖向分隔虚线，一眼看清三类物理对象阵营
     n_servo = sum(1 for r in sorted_alloc if r["plant_class"] == "SERVO_FAST")
     n_robot = sum(1 for r in sorted_alloc if r["plant_class"] == "ROBOT_MED")
     ax_a.axvline(n_servo - 0.5, color="#808080", linestyle=":", lw=1.1, zorder=2)
@@ -270,7 +499,6 @@ def plot_fig3_4_resource_and_gcl(data_dir: str, out_dir: str) -> List[str]:
         label=rf"传统一刀切均分算力 ($F_{{\max}}/N={f_equal:.2f}\ \mathrm{{core}}$)",
     )
 
-    # 在首尾两组上方标注直观物理行为（倾斜增配 vs 降频让出）
     ax_a.text((n_servo - 1) / 2.0, max(f_vals) * 1.13, "↑ 算力倾斜增配\n保 1ms 低时延",
               ha="center", va="bottom", fontsize=8.3, color="#1F4E79", fontweight="bold")
     ax_a.text(n_servo + n_robot + (len(sorted_alloc) - n_servo - n_robot - 1) / 2.0, f_equal + 0.025,
@@ -289,7 +517,7 @@ def plot_fig3_4_resource_and_gcl(data_dir: str, out_dir: str) -> List[str]:
     ax_a.text(0.5, -0.19, "(a) 三类异构设备分组下的“削慢济快”算力倾斜与谐波周期分层效果。",
               transform=ax_a.transAxes, ha="center", va="top", fontsize=10.5)
 
-    # --- 右上子图 (b1): [0, 500 μs] 单个基础子周期局部放大特写（看清每个控制帧独立门控方块与 70% 背景保护区） ---
+    # --- 右上子图 (b1): [0, 500 μs] 单个基础子周期局部放大特写 ---
     ax_b1 = fig.add_subplot(gs[0, 1])
     _style_ax(ax_b1, grid_axis="x")
     link_tracks = [("SW4->SW5", 1.0), ("SW5->SW4", 0.0)]
@@ -323,12 +551,11 @@ def plot_fig3_4_resource_and_gcl(data_dir: str, out_dir: str) -> List[str]:
     ax_b1.set_xlabel(r"瓶颈链路局部放大时间窗 $t \in [0, 500]\ \mu\mathrm{s}$（控制帧窗口零重叠）", fontsize=9.6)
     ax_b1.legend(handles=gcl_handles, fontsize=7.4, loc="upper center", ncol=4, frameon=True, edgecolor="#BFBFBF", fancybox=False)
 
-    # --- 右下子图 (b2): 连续 6 个周期端到端微秒时序拆解条带（直观展示“计算快慢不一 + 门控互补等待 = 恒定总时延”） ---
+    # --- 右下子图 (b2): 连续 6 个周期端到端微秒时序拆解条带 ---
     ax_b2 = fig.add_subplot(gs[1, 1])
     _style_ax(ax_b2, grid_axis="x")
-    picked = dj_rows[1:7]  # 取连续 6 拍真实仿真记录
+    picked = dj_rows[1:7]
     n_cyc = len(picked)
-    y_idx = np.arange(n_cyc)
 
     tau_const_us = float(picked[0]["total_tau_us"])
     gate_const_us = float(picked[0]["rel_gate_tx_us"])
@@ -366,93 +593,8 @@ def plot_fig3_4_resource_and_gcl(data_dir: str, out_dir: str) -> List[str]:
     ax_b2.text(0.5, -0.37, "(b) 瓶颈干线 500 μs 局部放大门控表（上）与连续 6 拍“计算波动+门控互补等待=恒定时延”实测（下）。",
                transform=ax_b2.transAxes, ha="center", va="top", fontsize=10.3)
 
-    p_png = os.path.join(out_dir, "fig3_4_resource_allocation_and_gcl.png")
-    p_pdf = os.path.join(out_dir, "fig3_4_resource_allocation_and_gcl.pdf")
-    fig.savefig(p_png, bbox_inches="tight", dpi=300)
-    fig.savefig(p_pdf, bbox_inches="tight")
-    plt.close(fig)
-    return [p_png, p_pdf]
-
-
-def plot_fig3_5_closed_loop_aod(data_dir: str, out_dir: str) -> List[str]:
-    """图 3-5：微秒级 802.1Qbv + 10μs 连续物理伺服稳态 3σ 核对与反事实失配/无保护带时域波形对比。"""
-    sim_rows = _read_csv(os.path.join(data_dir, "exp4_closed_loop_sim_N8.csv"))
-    wf_rows = _read_csv(os.path.join(data_dir, "exp4_waveforms_L02.csv"))
-
-    fig, axes = plt.subplots(1, 2, figsize=(13.8, 4.9), dpi=300)
-    fig.subplots_adjust(bottom=0.23, wspace=0.28)
-
-    # --- (a) 理论 3σ vs 采样点离散实测 3σ vs 10μs 连续时间全过程 3σ vs 工艺容差红线 ---
-    ax = axes[0]
-    _style_ax(ax, grid_axis="y")
-    x = np.arange(len(sim_rows))
-    w = 0.25
-    th_v = [float(r["sigma3_theory_um"]) for r in sim_rows]
-    sa_v = [float(r["sigma3_sampled_um"]) for r in sim_rows]
-    co_v = [float(r["sigma3_continuous_um"]) for r in sim_rows]
-    tols = [float(r["tol_3sigma_um"]) for r in sim_rows]
-
-    ax.bar(x - w, th_v, w, label=r"李雅普诺夫理论预测 $3\sigma$", color="#4472C4", edgecolor="#000000", lw=0.8, hatch="///", zorder=3)
-    ax.bar(x,     sa_v, w, label=r"闭环采样时刻实测 $3\sigma$",   color="#70AD47", edgecolor="#000000", lw=0.8, hatch="+++", zorder=3)
-    ax.bar(x + w, co_v, w, label=r"$10\ \mu\mathrm{s}$ 连续全时实测 $3\sigma$", color="#ED7D31", edgecolor="#000000", lw=0.8, hatch="\\\\\\", zorder=3)
-
-    # 分回路绘制工艺容差红线台阶
-    for k_i, tol_v in enumerate(tols):
-        ax.plot([k_i - 0.38, k_i + 0.38], [tol_v, tol_v], color="#C00000", lw=1.7, linestyle="-.",
-                label=r"应用确定性容差红线 $\epsilon_i^{\mathrm{tol}}$" if k_i == 0 else None, zorder=4)
-
-    ax.set_xticks(x, [f"L{int(r['loop_id']):02d}" for r in sim_rows])
-    ax.set_xlabel("多跳异构控制回路编号（含高精伺服、协作机械臂、柔性导引）", fontsize=10.5)
-    ax.set_ylabel(r"稳态位置跟踪误差 $3\sigma$ ($\mu\mathrm{m}$)", fontsize=10.5)
-    ax.set_ylim(0.0, max(tols) * 1.44)
-    ax.legend(fontsize=8.0, loc="upper left", ncol=2, frameon=True, edgecolor="#BFBFBF", fancybox=False, framealpha=0.95)
-    ax.text(0.5, -0.23, r"(a) 各回路理论稳态 $3\sigma$ 与微秒级连续物理闭环实测 $3\sigma$ 核对（越界率均为 $0.00\%$）。",
-            transform=ax.transAxes, ha="center", va="top", fontsize=10.5)
-
-    # --- (b) 时域物理位置误差波形对比（超出安全保护阈值 ±86 μm 时标记失稳急停点 ×，避免发散竖线遮挡图例） ---
-    ax = axes[1]
-    _style_ax(ax, grid_axis="both")
-    ts = np.array([float(r["t_ms"]) for r in wf_rows])
-    y_ok = np.array([float(r["pos_proposed_um"]) for r in wf_rows])
-    y_mm = np.array([float(r["pos_fixed_half_budget_um"]) for r in wf_rows])
-    y_ng = np.array([float(r["pos_no_guard_band_um"]) for r in wf_rows])
-
-    def _clip_at_trip(t_arr, y_arr, trip_um=84.0):
-        over = np.where(np.abs(y_arr) >= trip_um)[0]
-        if len(over) == 0:
-            return t_arr, y_arr, None
-        k_stop = int(over[0])
-        return t_arr[: k_stop + 1], y_arr[: k_stop + 1], (t_arr[k_stop], y_arr[k_stop])
-
-    t_mm, ym_c, trip_mm = _clip_at_trip(ts, y_mm, 82.0)
-    t_ng, yn_c, trip_ng = _clip_at_trip(ts, y_ng, 82.0)
-
-    ax.plot(t_mm, ym_c, linestyle=":", lw=1.6, color="#C00000", label=r"反事实1：零抖动TSN + 半周期预算固定增益 $K(0.45T)$", zorder=3)
-    if trip_mm is not None:
-        ax.scatter([trip_mm[0]], [trip_mm[1]], marker="X", s=65, color="#C00000", zorder=5)
-        ax.annotate("失配震荡发散", xy=trip_mm, xytext=(trip_mm[0] + 4.5, -86.0),
-                    fontsize=8.3, color="#C00000", arrowprops=dict(arrowstyle="->", color="#C00000", lw=1.0))
-
-    ax.plot(t_ng, yn_c, linestyle="--", lw=1.55, color="#C55A11", label="反事实2：关闭 802.1Qbv 保护带（背景大包越界）", zorder=3)
-    if trip_ng is not None:
-        ax.scatter([trip_ng[0]], [trip_ng[1]], marker="X", s=65, color="#C55A11", zorder=5)
-        ax.annotate("越界失锁发散", xy=trip_ng, xytext=(trip_ng[0] + 7.5, -56.0),
-                    fontsize=8.3, color="#C55A11", arrowprops=dict(arrowstyle="->", color="#C55A11", lw=1.0))
-
-    ax.plot(ts, y_ok, linestyle="-", lw=2.0, color="#1F4E79", label=r"本文：802.1Qbv 保护带 + 协同匹配增益 $K^*$", zorder=4)
-
-    ax.axhline(32.0, color="#333333", linestyle="-.", lw=1.1)
-    ax.axhline(-32.0, color="#333333", linestyle="-.", lw=1.1, label=r"工艺容差包络 $\pm\epsilon_i^{\mathrm{tol}}=\pm 32\ \mu\mathrm{m}$")
-    ax.set_xlim(0.0, 45.0)
-    ax.set_ylim(-102.0, 114.0)
-    ax.set_xlabel(r"连续物理运行时间 $t$ ($\mathrm{ms}$)", fontsize=10.5)
-    ax.set_ylabel(r"物理位置跟踪误差 $x_{1,i}(t)$ ($\mu\mathrm{m}$)", fontsize=10.5)
-    ax.legend(fontsize=7.8, loc="upper right", frameon=True, edgecolor="#BFBFBF", fancybox=False, framealpha=0.95)
-    ax.text(0.5, -0.23, r"(b) 受初始扰动下机械臂回路 L02 的连续物理轨迹与两类反事实失稳对比（×示越界急停）。",
-            transform=ax.transAxes, ha="center", va="top", fontsize=10.5)
-
-    p_png = os.path.join(out_dir, "fig3_5_closed_loop_aod_verification.png")
-    p_pdf = os.path.join(out_dir, "fig3_5_closed_loop_aod_verification.pdf")
+    p_png = os.path.join(out_dir, "fig3_6_resource_allocation_and_gcl.png")
+    p_pdf = os.path.join(out_dir, "fig3_6_resource_allocation_and_gcl.pdf")
     fig.savefig(p_png, bbox_inches="tight", dpi=300)
     fig.savefig(p_pdf, bbox_inches="tight")
     plt.close(fig)
@@ -464,9 +606,10 @@ def render_all_figures(data_dir: str, out_dir: str) -> List[str]:
     os.makedirs(out_dir, exist_ok=True)
     paths = []
     paths += plot_fig3_2_capacity_and_cost(data_dir, out_dir)
-    paths += plot_fig3_3_admm_convergence_and_gap(data_dir, out_dir)
-    paths += plot_fig3_4_resource_and_gcl(data_dir, out_dir)
-    paths += plot_fig3_5_closed_loop_aod(data_dir, out_dir)
+    paths += plot_fig3_3_cost_breakdown_and_margin(data_dir, out_dir)
+    paths += plot_fig3_4_multischeme_closed_loop_aod(data_dir, out_dir)
+    paths += plot_fig3_5_admm_convergence_and_gap(data_dir, out_dir)
+    paths += plot_fig3_6_resource_and_gcl(data_dir, out_dir)
     return paths
 
 

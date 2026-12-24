@@ -1,36 +1,50 @@
 # -*- coding: utf-8 -*-
 """
-研究点一 · 阶段 3D 批量实验总控脚本：生成第 3 章全套对比数据并驱动论文图表绘制
+研究点一 · 阶段 3D 批量实验总控脚本：生成第 3 章全套五方案对比数据并驱动论文图表绘制
 ================================================================================
 运行方式：
-    d:\\毕业论文\\.venv\\Scripts\\python.exe -u -m scripts.point1.run_experiments
+    完整重跑全部实验：
+        d:\\毕业论文\\.venv\\Scripts\\python.exe -u -m scripts.point1.run_experiments
+    复用已落盘的 Exp1/Exp3 增量更新分项对比与五方案闭环实测：
+        d:\\毕业论文\\.venv\\Scripts\\python.exe -u -m scripts.point1.run_experiments --skip-cached-exp1-exp3
 
 严格遵守结果图可追溯规范（Input-to-Pixel Traceability）：
-  所有优化求解与微秒级连续闭环物理仿真结果均先完整落盘为 `figures/point1/data/*.csv` 与 `summary.json`，
+  所有优化求解与微秒级连续闭环物理仿真结果均先完整落盘为 `figures/point1/data/*.csv` 与 `summary_manifest.json`，
   随后调用 `plot_figures.render_all_figures(data_dir, out_dir)` 纯读取真实 CSV 数据渲染出版级 `.png` / `.pdf`。
 
-实验矩阵（完整覆盖 Step 2 §8.2 全部指标与五方案 + 集中式基准）：
-  - Exp 1 (`exp1_capacity_vs_fmax.csv`): 扫描边缘算力池 F_max ∈ {1.6, 2.0, 2.4, 2.8} cores，测定 5 组方案的最大可准入回路数 N_max；
-  - Exp 2 (`exp2_cost_vs_loops.csv`)   : 固定 F_max = 2.6 cores, ω_TT = 30%，扫描回路规模 N ∈ {4, 6, 8, 10, 12, 14} 的三维代价、算力与瓶颈带宽利用率；
-  - Exp 3 (`exp3_admm_vs_global.csv`, `exp3_admm_trace.csv`): 小规模 N ∈ {4, 6, 8} 对标集中式全局基准次优间隙，及 N=8/12 ADMM 迭代残差轨迹；
-  - Exp 4 (`exp4_*.csv`)               : N=12 跨维资源分配 + SW4->SW5 门控甘特表 + N=8 3.0s 物理时长微秒级 802.1Qbv + 10μs 连续物理伺服闭环实测与反事实波形。
+实验矩阵（支撑第 3 章 图 3-2 ~ 图 3-6 及表 3-2 ~ 表 3-4）：
+  - Exp 1 (`exp1_capacity_vs_fmax.csv`)     : 扫描边缘算力池 F_max ∈ {1.6, 2.2, 2.8, 3.4} cores，测定五方案最大可准入回路数 N_max；
+  - Exp 2 (`exp2_cost_vs_loops.csv`)        : 固定 F_max = 2.6 cores, ω_TT = 30%，扫描 N ∈ {4, 6, 8, 10, 12, 14} 的三维代价、算网利用率与容差占用率；
+  - Exp 2B (`exp2b_breakdown_f34.csv`)      : 固定 F_max = 3.4 cores，测定中载共同基准 N=6 与高并发分水岭 N=8 下五方案三维分项代价堆叠拆解；
+  - Exp 3 (`exp3_admm_vs_global.csv`, `exp3_admm_trace.csv`): 小规模 N ∈ {4, 6, 8} 对标不分解集中式全局最优基准与 ADMM 迭代残差轨迹；
+  - Exp 4 (`exp4_multischeme_sim_N8.csv`, `exp4_closed_loop_sim_N8.csv`, `exp4_*.csv`):
+      五方案在微秒级 802.1Qbv + 10μs 连续物理伺服闭环仿真器下的实测跟踪误差 3σ 对比、门控消抖时序及反事实波形。
 """
 import csv
 import json
 import os
+import sys
 import time
 import warnings
-from typing import Dict, List
+from typing import Dict, List, Optional
 
+import cvxpy as cp
 import numpy as np
 
 warnings.filterwarnings("ignore", category=UserWarning)
 
 from .scenario import WorkshopScenario, build_scenario
 from .control_cuc import load_or_build_cuc_library, solve_control_sdp, solve_static_no_ku
-from .cnc_misocp import export_tsnkit_configs
+from .cnc_misocp import (
+    build_cnc_constraint_system,
+    build_link_gcl_schedule,
+    export_tsnkit_configs,
+    verify_gcl_zero_overlap,
+)
 from .admm_solver import (
     ScheduleResult,
+    _design_fixed_controllers,
+    _finalize_and_refine,
     solve_b1_serial,
     solve_b2_net_comp,
     solve_b3_comm_ctrl,
@@ -54,6 +68,14 @@ def _bottleneck_tt_util_pct(scen: WorkshopScenario, res: ScheduleResult, link_id
     return float(tt_dur / scen.hyperperiod_ms * 100.0)
 
 
+def _tol_ratios_pct(scen: WorkshopScenario, res: ScheduleResult) -> np.ndarray:
+    """计算各回路理论稳态 3σ 误差占工艺容差红线 ε_i^tol 的百分比 (%)。"""
+    return np.array([
+        float(res.sigma3_um[i]) / float(scen.loops[i].plant.tol_3sigma_um) * 100.0
+        for i in range(len(scen.loops))
+    ], dtype=float)
+
+
 def _write_csv(path: str, fieldnames: List[str], rows: List[dict]):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
@@ -62,9 +84,14 @@ def _write_csv(path: str, fieldnames: List[str], rows: List[dict]):
         w.writerows(rows)
 
 
+def _read_csv(path: str) -> List[dict]:
+    with open(path, "r", encoding="utf-8-sig") as f:
+        return list(csv.DictReader(f))
+
+
 def _run_five_schemes(scen: WorkshopScenario, cuc_lib: Dict, fast_sweep: bool = False) -> Dict[str, ScheduleResult]:
-    iters = 6 if fast_sweep else 9
-    t_cnc = 3.5 if fast_sweep else 5.0
+    iters = 6 if fast_sweep else 10
+    t_cnc = 3.5 if fast_sweep else 6.5
     r_b1 = solve_b1_serial(scen, cuc_lib=cuc_lib, time_limit_s=5.0)
     r_b2 = solve_b2_net_comp(scen, cuc_lib=cuc_lib, time_limit_s=7.0)
     r_b3 = solve_b3_comm_ctrl(scen, cuc_lib=cuc_lib, max_iters=iters)
@@ -74,8 +101,6 @@ def _run_five_schemes(scen: WorkshopScenario, cuc_lib: Dict, fast_sweep: bool = 
     # 依据命题 1 (F_B2, F_B3, F_B4 ⊆ F_Proposed)：在相同物理约束下用已找到的更紧子集可行解为 Proposed 兜底防单步分支截断
     for sub_r in (r_b2, r_b3):
         if sub_r.feasible and ((not r_pr.feasible) or sub_r.obj_total < r_pr.obj_total - 1e-6):
-            # 在 sub_r 的同一排表 (b, f, s, tau) 上用本文重整定增益评估，严格满足命题 1
-            from .admm_solver import _finalize_and_refine
             cand = _finalize_and_refine(
                 method="Proposed_3D_ADMM", scen=scen, cuc_lib=cuc_lib, mode="full",
                 b_val=sub_r.b, f_val=sub_r.f_cores, tc_val=sub_r.tc_ms,
@@ -95,6 +120,63 @@ def _run_five_schemes(scen: WorkshopScenario, cuc_lib: Dict, fast_sweep: bool = 
     }
 
 
+def _solve_b1_pure_tsn_schedule_for_sim(scen: WorkshopScenario, time_limit_s: float = 8.0) -> Optional[ScheduleResult]:
+    """
+    传统三步串行工程部署模拟（当 B1 无法满足 AoD 控制稳定窗口时，还原纯网络视角 TSN 排表的真实闭环物理后果）：
+      Step 1 [控]: 控制工程师按标称时延 0.45*T_i 独立整定固定增益 K_i^fix；
+      Step 2 [算]: 边缘算力静态均分 f_i = min(f^core, F_max / N)；
+      Step 3 [网]: 网络工程师仅按 TSN 周期截止期 τ_i <= T_i - δ_guard 最小化总时延排无冲突门控表（满足零抖动传输确定性）。
+    """
+    t0 = time.perf_counter()
+    N = len(scen.loops)
+    periods = np.asarray(scen.periods_ms, dtype=float)
+    M = len(periods)
+    fixed_b, fixed_K, _, _ = _design_fixed_controllers(scen, budget_ratio=0.45)
+    f_share = min(scen.f_core_max, scen.f_max_cores / N)
+    fixed_f = np.full(N, f_share, dtype=float)
+    theta_tsn_only = np.tile(periods - scen.delta_guard_ms, (N, 1))
+
+    b_var = cp.Variable((N, M))
+    f_var = cp.Variable(N, pos=True)
+    tc_var = cp.Variable(N, pos=True)
+    a_var = cp.Variable(N)
+    o_up1_var = cp.Variable(N)
+    o_dn1_var = cp.Variable(N)
+    tau_var = cp.Variable(N)
+    cons, _ = build_cnc_constraint_system(
+        scen, b_var, f_var, tc_var, a_var, o_up1_var, o_dn1_var, tau_var,
+        theta_caps=theta_tsn_only, use_exact_soc=False, fixed_b=fixed_b, fixed_f=fixed_f,
+    )
+    prob = cp.Problem(cp.Minimize(cp.sum(tau_var)), cons)
+    prob.solve(solver=cp.SCIPY, scipy_options={"time_limit": float(time_limit_s), "mip_rel_gap": 0.005})
+    if tau_var.value is None:
+        return None
+    c_vec = np.array([lp.plant.wcet_ms_core for lp in scen.loops])
+    tc_val = np.maximum(np.asarray(tc_var.value, dtype=float), c_vec / fixed_f)
+    T_sel = fixed_b @ periods
+    gcl = build_link_gcl_schedule(scen, T_sel, o_up1_var.value, o_dn1_var.value)
+    clean, _, _ = verify_gcl_zero_overlap(gcl)
+    if not clean:
+        return None
+    return ScheduleResult(
+        method="B1_PureTSN_Deployment",
+        feasible=True,
+        solve_time_s=time.perf_counter() - t0,
+        b=fixed_b,
+        T_ms=T_sel,
+        f_cores=fixed_f,
+        tc_ms=tc_val,
+        a_ms=np.asarray(a_var.value, dtype=float),
+        o_up1_ms=np.asarray(o_up1_var.value, dtype=float),
+        o_dn1_ms=np.asarray(o_dn1_var.value, dtype=float),
+        tau_ms=np.asarray(tau_var.value, dtype=float),
+        K_list=fixed_K,
+        sigma3_um=np.zeros(N, dtype=float),
+        gcl_by_link=gcl,
+        note="pure_tsn_zero_jitter_aod_unaware",
+    )
+
+
 def run_exp1_capacity_sweep(cuc_lib: Dict) -> List[dict]:
     print("\n" + "=" * 86)
     print("[Exp 1] 扫描边缘算力池容量 F_max ∈ {1.6, 2.2, 2.8, 3.4} cores 测定五方案最大可准入回路数 N_max")
@@ -102,7 +184,6 @@ def run_exp1_capacity_sweep(cuc_lib: Dict) -> List[dict]:
     fmax_list = [1.6, 2.2, 2.8, 3.4]
     scheme_keys = ["B1_Serial", "B2_NetComp", "B3_CommCtrl", "B4_NoKu", "Proposed_3D"]
     rows: List[dict] = []
-    # 利用算力容量单调性：F_max 增大时可行集严格扩张，直接从上一档已证实可行的 N_max+1 开始向上探测边界！
     prev_best = {k: 1 for k in scheme_keys}
 
     for fmax in fmax_list:
@@ -132,7 +213,6 @@ def run_exp1_capacity_sweep(cuc_lib: Dict) -> List[dict]:
                     fail_cnt += 1
                     if fail_cnt >= 2:
                         break
-            # 依据命题 1 嵌套下界校准（防止边界点单步分支时间截断低估超集方案）
             if k == "B2_NetComp":
                 n_max_map[k] = max(n_max_map[k], n_max_map["B1_Serial"])
             elif k == "Proposed_3D":
@@ -150,7 +230,7 @@ def run_exp1_capacity_sweep(cuc_lib: Dict) -> List[dict]:
 
 def run_exp2_cost_curve_and_n12_detail(cuc_lib: Dict):
     print("\n" + "=" * 86)
-    print("[Exp 2] 固定 F_max = 2.6 cores, ω_TT = 30%，扫描 N ∈ {4, 6, 8, 10, 12, 14} 综合代价与资源利用率")
+    print("[Exp 2] 固定 F_max = 2.6 cores, ω_TT = 30%，扫描 N ∈ {4, 6, 8, 10, 12, 14} 综合代价与容差红线占用率")
     print("=" * 86)
     n_list = [4, 6, 8, 10, 12, 14]
     rows: List[dict] = []
@@ -159,7 +239,7 @@ def run_exp2_cost_curve_and_n12_detail(cuc_lib: Dict):
 
     for n in n_list:
         scen = build_scenario(n_loops=n, f_max_cores=2.6, omega_tt=0.30)
-        res_map = _run_five_schemes(scen, cuc_lib, fast_sweep=(n != 12))
+        res_map = _run_five_schemes(scen, cuc_lib, fast_sweep=(n < 12))
         if n == 12:
             sol_n12_proposed = res_map["Proposed_3D"]
             scen_n12 = scen
@@ -168,6 +248,7 @@ def run_exp2_cost_curve_and_n12_detail(cuc_lib: Dict):
         for skey, r in res_map.items():
             if r.feasible:
                 t_arr = r.T_ms
+                tol_pcts = _tol_ratios_pct(scen, r)
                 row = dict(
                     n_loops=n,
                     f_max_cores=2.6,
@@ -177,6 +258,8 @@ def run_exp2_cost_curve_and_n12_detail(cuc_lib: Dict):
                     obj_ctrl=round(float(r.obj_ctrl), 5),
                     obj_cpu=round(float(r.obj_cpu), 5),
                     obj_net=round(float(r.obj_net), 5),
+                    mean_tol_pct=round(float(np.mean(tol_pcts)), 2),
+                    worst_tol_pct=round(float(np.max(tol_pcts)), 2),
                     cpu_used_cores=round(float(np.sum(r.f_cores)), 4),
                     cpu_util_pct=round(float(np.sum(r.f_cores) / scen.f_max_cores * 100.0), 2),
                     sw4_sw5_tt_util_pct=round(_bottleneck_tt_util_pct(scen, r, "SW4->SW5"), 2),
@@ -185,11 +268,12 @@ def run_exp2_cost_curve_and_n12_detail(cuc_lib: Dict):
                     n_T4=int(np.sum(np.isclose(t_arr, 4.0))),
                     solve_time_s=round(float(r.solve_time_s), 3),
                 )
-                summary_parts.append(f"{skey}={r.obj_total:.3f}")
+                summary_parts.append(f"{skey}={r.obj_total:.3f}(max {np.max(tol_pcts):.1f}%)")
             else:
                 row = dict(
                     n_loops=n, f_max_cores=2.6, method=skey, feasible=0,
                     obj_total="", obj_ctrl="", obj_cpu="", obj_net="",
+                    mean_tol_pct="", worst_tol_pct="",
                     cpu_used_cores="", cpu_util_pct="", sw4_sw5_tt_util_pct="",
                     n_T1="", n_T2="", n_T4="", solve_time_s=round(float(r.solve_time_s), 3),
                 )
@@ -200,11 +284,11 @@ def run_exp2_cost_curve_and_n12_detail(cuc_lib: Dict):
     _write_csv(
         os.path.join(DATA_DIR, "exp2_cost_vs_loops.csv"),
         ["n_loops", "f_max_cores", "method", "feasible", "obj_total", "obj_ctrl", "obj_cpu", "obj_net",
-         "cpu_used_cores", "cpu_util_pct", "sw4_sw5_tt_util_pct", "n_T1", "n_T2", "n_T4", "solve_time_s"],
+         "mean_tol_pct", "worst_tol_pct", "cpu_used_cores", "cpu_util_pct", "sw4_sw5_tt_util_pct",
+         "n_T1", "n_T2", "n_T4", "solve_time_s"],
         rows,
     )
 
-    # 保存 N=12 高负载下的逐回路跨维资源分配明细与 SW4->SW5 门控甘特表
     assert sol_n12_proposed is not None and sol_n12_proposed.feasible
     alloc_rows = []
     for i, lp in enumerate(scen_n12.loops):
@@ -249,9 +333,113 @@ def run_exp2_cost_curve_and_n12_detail(cuc_lib: Dict):
     return rows, scen_n12, sol_n12_proposed
 
 
-def run_exp3_admm_vs_global(cuc_lib: Dict, sol_n12: ScheduleResult):
+def run_exp2b_breakdown_and_multischeme_sim(cuc_lib: Dict):
+    """
+    [Exp 2B & Exp 4A] 在 F_max = 3.4 cores 下：
+      1) 测定中载共同基准 N=6（五方案全部存活）与高并发分水岭 N=8 的三维分项代价堆叠拆解 (`exp2b_breakdown_f34.csv`)；
+      2) 将 N=8 下的五套方案全部送入独立微秒级 802.1Qbv + 10μs 连续物理伺服闭环仿真器运行 3.2s 物理时长，
+         对比三类异构设备与全车间瓶颈回路的真实物理位置跟踪误差容差占比 (`exp4_multischeme_sim_N8.csv`)。
+    """
     print("\n" + "=" * 86)
-    print("[Exp 3] 小规模场景 N ∈ {4, 6, 8} 双共识 ADMM vs 集中式一体化全局基准次优间隙与收敛轨迹")
+    print("[Exp 2B & 4A] F_max=3.4 cores 三维分项代价拆解 (N=6, 8) 与五方案微秒级闭环物理实测对比 (N=8)")
+    print("=" * 86)
+    bd_rows: List[dict] = []
+    res_n8_map: Dict[str, ScheduleResult] = {}
+    scen_n8_f34: WorkshopScenario = None
+
+    for n in (6, 8):
+        scen = build_scenario(n_loops=n, f_max_cores=3.4, omega_tt=0.30)
+        res_map = _run_five_schemes(scen, cuc_lib, fast_sweep=False)
+        if n == 8:
+            res_n8_map = res_map
+            scen_n8_f34 = scen
+
+        for skey, r in res_map.items():
+            if r.feasible:
+                tol_pcts = _tol_ratios_pct(scen, r)
+                bd_rows.append(dict(
+                    n_loops=n,
+                    f_max_cores=3.4,
+                    method=skey,
+                    feasible=1,
+                    obj_total=round(float(r.obj_total), 5),
+                    obj_ctrl=round(float(r.obj_ctrl), 5),
+                    obj_cpu=round(float(r.obj_cpu), 5),
+                    obj_net=round(float(r.obj_net), 5),
+                    mean_tol_pct=round(float(np.mean(tol_pcts)), 2),
+                    worst_tol_pct=round(float(np.max(tol_pcts)), 2),
+                    sw4_sw5_tt_util_pct=round(_bottleneck_tt_util_pct(scen, r, "SW4->SW5"), 2),
+                ))
+            else:
+                bd_rows.append(dict(
+                    n_loops=n, f_max_cores=3.4, method=skey, feasible=0,
+                    obj_total="", obj_ctrl="", obj_cpu="", obj_net="",
+                    mean_tol_pct="", worst_tol_pct="", sw4_sw5_tt_util_pct="",
+                ))
+
+    _write_csv(
+        os.path.join(DATA_DIR, "exp2b_breakdown_f34.csv"),
+        ["n_loops", "f_max_cores", "method", "feasible", "obj_total", "obj_ctrl", "obj_cpu", "obj_net",
+         "mean_tol_pct", "worst_tol_pct", "sw4_sw5_tt_util_pct"],
+        bd_rows,
+    )
+
+    # 在 N=8, F_max=3.4 下运行全部五套方案的微秒级 802.1Qbv + 连续电机物理闭环实测 (3200 ms)
+    msim_rows: List[dict] = []
+    scheme_order = ["B1_Serial", "B2_NetComp", "B3_CommCtrl", "B4_NoKu", "Proposed_3D"]
+    for skey in scheme_order:
+        sched = res_n8_map[skey]
+        aod_admitted = 1 if sched.feasible else 0
+        if not sched.feasible and skey == "B1_Serial":
+            # 还原传统三步串行纯 TSN 零抖动排表在物理电机闭环中的真实超差行为
+            sched = _solve_b1_pure_tsn_schedule_for_sim(scen_n8_f34)
+        assert sched is not None and sched.feasible
+
+        rep = ClosedLoopTSNSimulator(
+            scen=scen_n8_f34, sched=sched, sim_duration_ms=3200.0, dt_plant_ms=0.010,
+            enable_noise=True, enable_be_traffic=True, be_interarrival_ms=0.35,
+            guard_band_enabled=True, comp_jitter_low_ratio=0.55, seed=2026,
+        ).run()
+
+        by_cls: Dict[str, List[float]] = {"SERVO_FAST": [], "ROBOT_MED": [], "GUIDE_SLOW": []}
+        all_pcts: List[float] = []
+        for idx, m in enumerate(rep.loop_metrics):
+            pct = float(m.sigma3_empirical_um) / float(m.tol_3sigma_um) * 100.0
+            cls_id = scen_n8_f34.loops[idx].plant.class_id
+            by_cls[cls_id].append(pct)
+            all_pcts.append(pct)
+
+        row_ms = dict(
+            method=skey,
+            aod_admitted=aod_admitted,
+            max_tt_jitter_us=round(float(rep.max_tt_jitter_us), 5),
+            servo_mean_pct=round(float(np.mean(by_cls["SERVO_FAST"])), 2),
+            servo_max_pct=round(float(np.max(by_cls["SERVO_FAST"])), 2),
+            robot_mean_pct=round(float(np.mean(by_cls["ROBOT_MED"])), 2),
+            robot_max_pct=round(float(np.max(by_cls["ROBOT_MED"])), 2),
+            guide_mean_pct=round(float(np.mean(by_cls["GUIDE_SLOW"])), 2),
+            guide_max_pct=round(float(np.max(by_cls["GUIDE_SLOW"])), 2),
+            overall_mean_pct=round(float(np.mean(all_pcts)), 2),
+            overall_worst_pct=round(float(np.max(all_pcts)), 2),
+        )
+        msim_rows.append(row_ms)
+        print(f"  [Closed-Loop Sim N=8] {skey:12s} | TT抖动={row_ms['max_tt_jitter_us']:.4f}μs | "
+              f"SERVO={row_ms['servo_max_pct']:7.1f}% | ROBOT={row_ms['robot_max_pct']:5.1f}% | "
+              f"GUIDE={row_ms['guide_max_pct']:7.1f}% | 全网最差={row_ms['overall_worst_pct']:7.1f}%")
+
+    _write_csv(
+        os.path.join(DATA_DIR, "exp4_multischeme_sim_N8.csv"),
+        ["method", "aod_admitted", "max_tt_jitter_us",
+         "servo_mean_pct", "servo_max_pct", "robot_mean_pct", "robot_max_pct",
+         "guide_mean_pct", "guide_max_pct", "overall_mean_pct", "overall_worst_pct"],
+        msim_rows,
+    )
+    return bd_rows, msim_rows
+
+
+def run_exp3_admm_vs_global(cuc_lib: Dict):
+    print("\n" + "=" * 86)
+    print("[Exp 3] 小规模场景 N ∈ {4, 6, 8} 双共识 ADMM vs 不分解集中式全局基准次优间隙与收敛轨迹")
     print("=" * 86)
     bench_rows = []
     trace_rows = []
@@ -310,10 +498,9 @@ def run_exp3_admm_vs_global(cuc_lib: Dict, sol_n12: ScheduleResult):
 
 def run_exp4_closed_loop_simulation(scen8: WorkshopScenario, sol8: ScheduleResult):
     print("\n" + "=" * 86)
-    print("[Exp 4] 运行 3.2s 物理时长微秒级 802.1Qbv + 10μs 连续伺服闭环仿真及反事实波形采样")
+    print("[Exp 4B] 运行本文方案 3.2s 物理时长逐回路精度核验、门控消抖时序拆解与反事实波形采样")
     print("=" * 86)
 
-    # 1) 稳态统计与门控消抖采样 (3200 ms 物理时长)
     sim_main = ClosedLoopTSNSimulator(
         scen=scen8, sched=sol8, sim_duration_ms=3200.0, dt_plant_ms=0.010,
         enable_noise=True, enable_be_traffic=True, be_interarrival_ms=0.35,
@@ -349,7 +536,6 @@ def run_exp4_closed_loop_simulation(scen8: WorkshopScenario, sol8: ScheduleResul
         sim_rows,
     )
 
-    # 保存 N=8 (F_max=3.2) 各异构回路跨维资源分配明细与局部门控表（用于图 3-4 三类设备分组展示）
     alloc8_rows = []
     for i, lp in enumerate(scen8.loops):
         alloc8_rows.append(dict(
@@ -388,7 +574,6 @@ def run_exp4_closed_loop_simulation(scen8: WorkshopScenario, sol8: ScheduleResul
         gcl8_rows,
     )
 
-    # 保存 L01 在前 200 拍内的完整四段微秒时序拆解（采样+上行 / 实际边缘计算 / 网卡门控等待 / 下行+生效）
     dj_rows = []
     T0 = float(sol8.T_ms[0])
     tau0_us = float(sol8.tau_ms[0]) * 1000.0
@@ -417,7 +602,6 @@ def run_exp4_closed_loop_simulation(scen8: WorkshopScenario, sol8: ScheduleResul
         dj_rows,
     )
 
-    # 2) 受初始外力偏移 (x_0 = 22 μm) + 随机噪声下的 0~45 ms 时域物理响应对比（L02_ROBOT_CELL1，红线 ±32 μm）
     init_pert = [np.array([22.0, 0.0, 0.0]) for _ in scen8.loops]
     K_half_budget = []
     for lp, Ti in zip(scen8.loops, sol8.T_ms):
@@ -441,7 +625,6 @@ def run_exp4_closed_loop_simulation(scen8: WorkshopScenario, sol8: ScheduleResul
         guard_band_enabled=False, init_states=init_pert, seed=77,
     ).run()
 
-    # 统一插值到 0.05 ms 网格导出时域波形表（回路 L02_ROBOT_CELL1，索引 1）
     t_grid = np.linspace(0.0, 45.0, 901)
     p_ok = rep_wf_prop.plants[1]
     p_mm = rep_wf_mismatch.plants[1]
@@ -464,25 +647,48 @@ def run_exp4_closed_loop_simulation(scen8: WorkshopScenario, sol8: ScheduleResul
         ["t_ms", "pos_proposed_um", "pos_fixed_half_budget_um", "pos_no_guard_band_um"],
         wf_rows,
     )
+    export_tsnkit_configs(
+        scen8, sol8.T_ms, sol8.o_up1_ms, sol8.o_dn1_ms,
+        sol8.gcl_by_link, os.path.join(OUT_DIR, "tsnkit_export"), prefix="N8_admm",
+    )
     print(f"  闭环实测数据与波形采样已落盘: TT总发包={rep_main.total_tt_packets_delivered:,}, "
           f"BE保护带拦截={rep_main.total_guard_band_blocks:,}, 最大TT抖动={rep_main.max_tt_jitter_us:.4f} μs")
     return rep_main
 
 
 def main():
+    skip_cached = ("--skip-cached-exp1-exp3" in sys.argv)
     t_all = time.perf_counter()
     os.makedirs(DATA_DIR, exist_ok=True)
     cuc_lib = load_or_build_cuc_library(build_scenario(8, 3.2))
 
-    cap_rows = run_exp1_capacity_sweep(cuc_lib)
+    exp1_path = os.path.join(DATA_DIR, "exp1_capacity_vs_fmax.csv")
+    if skip_cached and os.path.exists(exp1_path):
+        print("[Skip-Cached] 直接复用已落盘的 exp1_capacity_vs_fmax.csv")
+        cap_rows = _read_csv(exp1_path)
+    else:
+        cap_rows = run_exp1_capacity_sweep(cuc_lib)
+
     cost_rows, scen12, sol12 = run_exp2_cost_curve_and_n12_detail(cuc_lib)
-    bench_rows, scen8, sol8 = run_exp3_admm_vs_global(cuc_lib, sol12)
+    bd_rows, msim_rows = run_exp2b_breakdown_and_multischeme_sim(cuc_lib)
+
+    exp3_path = os.path.join(DATA_DIR, "exp3_admm_vs_global.csv")
+    if skip_cached and os.path.exists(exp3_path):
+        print("[Skip-Cached] 直接复用已落盘的 exp3_admm_vs_global.csv，单独求解 N=8 (F_max=3.2) 驱动 Exp4B")
+        bench_rows = _read_csv(exp3_path)
+        scen8 = build_scenario(n_loops=8, f_max_cores=3.2, omega_tt=0.30)
+        sol8 = solve_consensus_admm(scen8, cuc_lib=cuc_lib, mode="full", max_iters=12, eps_tau_ms=1e-3, cnc_time_limit_s=4.5)
+    else:
+        bench_rows, scen8, sol8 = run_exp3_admm_vs_global(cuc_lib)
+
     rep_sim = run_exp4_closed_loop_simulation(scen8, sol8)
 
     manifest = dict(
         generated_at=time.strftime("%Y-%m-%d %H:%M:%S"),
         total_runtime_s=round(time.perf_counter() - t_all, 2),
         exp1_capacity=cap_rows,
+        exp2b_breakdown_f34=bd_rows,
+        exp4_multischeme_sim_N8=msim_rows,
         exp3_global_gap=bench_rows,
         exp4_sim_summary=dict(
             sim_duration_ms=rep_sim.sim_duration_ms,
