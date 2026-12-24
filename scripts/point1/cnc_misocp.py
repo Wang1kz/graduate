@@ -38,6 +38,7 @@ class CNCSolution:
     tau_ms: Optional[np.ndarray] = None     # shape=(N,), 确定性闭环总时延 (ms)
     net_cost: float = np.inf                # F^N(b, f) 算网资源归一化开销
     max_cone_viol: float = 0.0              # max_i (c_i - f_i * t_i^c) 旋转锥残差核验
+    fixed_ints: Optional[dict] = None       # 锁定的离散整数商变量（供连续内点锥热精修对比）
 
 
 def _collect_link_usages(scen: WorkshopScenario) -> Dict[str, List[Tuple[int, str, float, float]]]:
@@ -329,6 +330,7 @@ def solve_cnc_step(
     fixed_b: Optional[np.ndarray] = None,
     fixed_f: Optional[np.ndarray] = None,
     time_limit_s: float = 3.0,
+    prev_cnc: Optional[CNCSolution] = None,
 ) -> CNCSolution:
     """
     式 (3-17)：CNC + 边缘编排器集中式算网联合编排步（Stage A HiGHS + Stage B Clarabel 精确 SOCP）。
@@ -390,13 +392,20 @@ def solve_cnc_step(
         scen=scen, theta_caps=theta_caps, b_fixed=b_val, fixed_ints=fixed_ints,
         fixed_f=fixed_f, lam=lam, theta=theta, rho=rho,
     )
+    def _exact_aug_val(b_arr, tau_arr, ncost):
+        return float(
+            ncost
+            + float(lam @ tau_arr)
+            + 0.5 * rho * float(np.sum((tau_arr - theta) ** 2))
+            + float(np.sum(lin_b_coeff * b_arr))
+        )
+
     dt = time.perf_counter() - t0
     if pol is None:
-        # Stage A 已含 1.0003 安全内缩裕度，自身亦严格满足旋转锥
         f_val = np.asarray(f_var.value, dtype=float)
         c_vec = np.array([lp.plant.wcet_ms_core for lp in scen.loops])
         tc_val = np.maximum(np.asarray(tc_var.value, dtype=float), c_vec / np.maximum(f_val, 1e-9))
-        return CNCSolution(
+        cand_sol = CNCSolution(
             feasible=True, status=str(prob.status), solve_time_s=dt,
             b=b_val, T_ms=b_val @ periods, f_cores=f_val, tc_ms=tc_val,
             a_ms=np.asarray(a_var.value, dtype=float),
@@ -405,16 +414,41 @@ def solve_cnc_step(
             tau_ms=np.asarray(tau_var.value, dtype=float),
             net_cost=float(f_net_expr.value),
             max_cone_viol=float(np.max(c_vec - f_val * tc_val)),
+            fixed_ints=fixed_ints,
+        )
+    else:
+        cand_sol = CNCSolution(
+            feasible=True, status="optimal_polished_socp", solve_time_s=dt,
+            b=b_val, T_ms=b_val @ periods,
+            f_cores=pol["f_cores"], tc_ms=pol["tc_ms"],
+            a_ms=pol["a_ms"], o_up1_ms=pol["o_up1_ms"], o_dn1_ms=pol["o_dn1_ms"],
+            tau_ms=pol["tau_ms"], net_cost=pol["net_cost"],
+            max_cone_viol=pol["max_cone_viol"],
+            fixed_ints=fixed_ints,
         )
 
-    return CNCSolution(
-        feasible=True, status="optimal_polished_socp", solve_time_s=dt,
-        b=b_val, T_ms=b_val @ periods,
-        f_cores=pol["f_cores"], tc_ms=pol["tc_ms"],
-        a_ms=pol["a_ms"], o_up1_ms=pol["o_up1_ms"], o_dn1_ms=pol["o_dn1_ms"],
-        tau_ms=pol["tau_ms"], net_cost=pol["net_cost"],
-        max_cone_viol=pol["max_cone_viol"],
-    )
+    # 若上一轮已锁定合法整数结构，同步用 Clarabel 内点法 (<6ms) 在当前对偶场下精修对比，消除 MILP 1.2% 间隙抖动
+    if prev_cnc is not None and prev_cnc.feasible and prev_cnc.fixed_ints is not None:
+        if fixed_b is None or np.allclose(prev_cnc.b, fixed_b):
+            pol_prev = polish_continuous_socp(
+                scen=scen, theta_caps=theta_caps, b_fixed=prev_cnc.b, fixed_ints=prev_cnc.fixed_ints,
+                fixed_f=fixed_f, lam=lam, theta=theta, rho=rho,
+            )
+            if pol_prev is not None:
+                v_new = _exact_aug_val(cand_sol.b, cand_sol.tau_ms, cand_sol.net_cost)
+                v_prv = _exact_aug_val(prev_cnc.b, pol_prev["tau_ms"], pol_prev["net_cost"])
+                if v_prv < v_new - 1e-10:
+                    return CNCSolution(
+                        feasible=True, status="optimal_prev_int_polished", solve_time_s=time.perf_counter() - t0,
+                        b=prev_cnc.b.copy(), T_ms=prev_cnc.b @ periods,
+                        f_cores=pol_prev["f_cores"], tc_ms=pol_prev["tc_ms"],
+                        a_ms=pol_prev["a_ms"], o_up1_ms=pol_prev["o_up1_ms"], o_dn1_ms=pol_prev["o_dn1_ms"],
+                        tau_ms=pol_prev["tau_ms"], net_cost=pol_prev["net_cost"],
+                        max_cone_viol=pol_prev["max_cone_viol"],
+                        fixed_ints=prev_cnc.fixed_ints,
+                    )
+
+    return cand_sol
 
 
 def build_link_gcl_schedule(

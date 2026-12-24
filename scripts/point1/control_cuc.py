@@ -403,23 +403,59 @@ def cuc_update_loop(
         curve = table.curves[T_m]
         if not curve.feasible or curve.theta_max < tau_min_floor:
             continue
-        # 在可行时延区间 [tau_min_floor, theta_max] 上用 200 点密集网格精确极小化一维子问题
-        th_grid = np.linspace(tau_min_floor, curve.theta_max, 200)
+        # 在离线映射表的每个分段线性小区间 [t_L, t_R] 上直接用凸二次抛物线闭式极小点解析求解（消除离散网格台阶误差！）
         valid = np.isfinite(curve.J_grid)
-        j_vals = np.interp(th_grid, curve.tau_grid[valid], curve.J_grid[valid])
-        f_ctrl = w_app * (j_vals / gamma_app)
+        tg = curve.tau_grid[valid]
+        jg = curve.J_grid[valid]
+        if len(tg) == 0:
+            continue
 
         e_m = np.zeros(M, dtype=float)
         e_m[m_idx] = 1.0
         per_term = -float(mu[m_idx]) + 0.5 * rho_b * float(np.sum((b_cnc - e_m) ** 2))
-        aug_vals = f_ctrl - lam * th_grid + 0.5 * rho * ((tau_cnc - th_grid) ** 2) + per_term
 
+        lo_b = float(max(tau_min_floor, tg[0]))
+        hi_b = float(min(curve.theta_max, tg[-1]))
+        if lo_b > hi_b + 1e-12:
+            continue
+        if len(tg) == 1 or abs(hi_b - lo_b) <= 1e-12:
+            j_pt = float(np.interp(lo_b, tg, jg))
+            val_pt = w_app * (j_pt / gamma_app) - lam * lo_b + 0.5 * rho * ((tau_cnc - lo_b) ** 2) + per_term
+            if val_pt < best_val:
+                best_val, best_m, best_theta, best_j_norm = float(val_pt), m_idx, lo_b, float(j_pt / gamma_app)
+            continue
+
+        tL_raw, tR_raw = tg[:-1], tg[1:]
+        jL_raw, jR_raw = jg[:-1], jg[1:]
+        slopes = (jR_raw - jL_raw) / np.maximum(tR_raw - tL_raw, 1e-12)
+
+        seg_L = np.maximum(tL_raw, lo_b)
+        seg_R = np.minimum(tR_raw, hi_b)
+        active = seg_R >= seg_L - 1e-12
+        if not np.any(active):
+            continue
+
+        s_act = slopes[active]
+        tL_act = tL_raw[active]
+        jL_act = jL_raw[active]
+        aL = seg_L[active]
+        aR = np.maximum(seg_R[active], aL)
+
+        # 目标函数在单段上为 (w_app*s/gamma - lam)*ϑ + 0.5*rho*(ϑ - tau_cnc)^2 + const，无约束顶点解析闭式：
+        if rho > 1e-12:
+            th_star = np.clip(tau_cnc + (lam - w_app * s_act / gamma_app) / rho, aL, aR)
+        else:
+            lin_c = w_app * s_act / gamma_app - lam
+            th_star = np.where(lin_c >= 0.0, aL, aR)
+
+        j_star = jL_act + s_act * (th_star - tL_act)
+        aug_vals = w_app * (j_star / gamma_app) - lam * th_star + 0.5 * rho * ((tau_cnc - th_star) ** 2) + per_term
         k_best = int(np.argmin(aug_vals))
-        if aug_vals[k_best] < best_val:
+        if float(aug_vals[k_best]) < best_val:
             best_val = float(aug_vals[k_best])
             best_m = m_idx
-            best_theta = float(th_grid[k_best])
-            best_j_norm = float(j_vals[k_best] / gamma_app)
+            best_theta = float(th_star[k_best])
+            best_j_norm = float(j_star[k_best] / gamma_app)
 
     b_hat = np.zeros(M, dtype=float)
     b_hat[best_m] = 1.0

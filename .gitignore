@@ -11,3 +11,11 @@ Thumbs.db
 
 # Temporary scratch exports
 tmp/
+
+# Local AI Agent skills & configs (keep local only, do not sync to GitHub)
+.agents/
+.agent/
+_agents/
+_agent/
+.claude/
+.gemini/

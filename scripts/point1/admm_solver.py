@@ -212,8 +212,9 @@ def solve_consensus_admm(
     max_iters: int = 8,
     rho_init: float = 0.70,
     rho_b_init: float = 0.04,
-    eps_tau_ms: float = 0.015,
+    eps_tau_ms: float = 1e-3,
     cnc_time_limit_s: float = 5.5,
+    stop_on_first_feasible: bool = False,
 ) -> ScheduleResult:
     """
     算法 3-1：对齐 IEEE 802.1Qcc 的双共识 ADMM 交替求解器。
@@ -270,32 +271,57 @@ def solve_consensus_admm(
 
     incumbent_obj = np.inf
     incumbent_cnc: Optional[CNCSolution] = None
+    last_cnc_sol: Optional[CNCSolution] = None
     history: List[dict] = []
     consec_converged = 0
     prev_res = np.inf
 
-    # 算法 1 第 2 行 & 命题 2 热启动：先在初始可行周期档位 b^(0) 上快速求一次无 Big-M 算网可行排表 (<0.2s)
-    if np.all(np.sum(b_cur, axis=1) == 1.0) and np.all(np.sum(b_cur * theta_caps, axis=1) > 1e-6):
+    # 算法 1 第 2 行 & 命题 2 多档位快速无 Big-M 热启动 (<0.3s)：依次尝试名义均分档位 b^(0) 与最大容忍时延档位 b^max
+    b_max_tol = np.zeros((N, M), dtype=float)
+    tau_max_init = np.zeros(N, dtype=float)
+    for i, lp in enumerate(scen.loops):
+        m_best = int(np.argmax(theta_caps[i, :]))
+        b_max_tol[i, m_best] = 1.0
+        t_min_p = (scen.delta_sen_ms + scen.up_transit_ms(lp)
+                   + lp.plant.wcet_ms_core / scen.f_core_max
+                   + scen.delta_vm_ms + scen.dn_transit_ms(lp))
+        tau_max_init[i] = 0.55 * (t_min_p + theta_caps[i, m_best])
+
+    for b_seed, tau_seed in ((b_cur, tau_cur), (b_max_tol, tau_max_init)):
+        if not (np.all(np.sum(b_seed, axis=1) == 1.0) and np.all(np.sum(b_seed * theta_caps, axis=1) > 1e-6)):
+            continue
         warm_sol = solve_cnc_step(
             scen=scen, theta_caps=theta_caps,
-            b_hat=b_cur, theta=tau_cur,
+            b_hat=b_seed, theta=tau_seed,
             lam=np.zeros(N, dtype=float), mu=np.zeros((N, M), dtype=float),
             rho=0.5 * rho, rho_b=0.0,
-            fixed_b=b_cur, time_limit_s=2.5,
+            fixed_b=b_seed, time_limit_s=2.5,
         )
         if warm_sol.feasible:
-            tau_cur = warm_sol.tau_ms.copy()
             j_warm = 0.0
             warm_ok = True
             for i, lp in enumerate(scen.loops):
-                ji = cuc_lib[(lp.plant.class_id, mode)].curves[float(warm_sol.T_ms[i])].eval_J(float(tau_cur[i]))
+                ji = cuc_lib[(lp.plant.class_id, mode)].curves[float(warm_sol.T_ms[i])].eval_J(float(warm_sol.tau_ms[i]))
                 if not np.isfinite(ji):
                     warm_ok = False
                     break
                 j_warm += scen.w_app * (ji / lp.plant.gamma_app)
-            if warm_ok:
+            if warm_ok and (j_warm + warm_sol.net_cost) < incumbent_obj:
                 incumbent_obj = float(j_warm + warm_sol.net_cost)
                 incumbent_cnc = warm_sol
+                last_cnc_sol = warm_sol
+                b_cur = warm_sol.b.copy()
+                tau_cur = warm_sol.tau_ms.copy()
+                break
+
+    if stop_on_first_feasible and incumbent_cnc is not None:
+        return _finalize_and_refine(
+            method=method_name, scen=scen, cuc_lib=cuc_lib, mode=mode,
+            b_val=incumbent_cnc.b, f_val=incumbent_cnc.f_cores, tc_val=incumbent_cnc.tc_ms,
+            a_val=incumbent_cnc.a_ms, o_up1_val=incumbent_cnc.o_up1_ms, o_dn1_val=incumbent_cnc.o_dn1_ms,
+            tau_val=incumbent_cnc.tau_ms, solve_time_s=time.perf_counter() - t_start,
+            history=history, note="warm_certified_feasible",
+        )
 
     for it in range(1, max_iters + 1):
         # Step 1: CUC 各回路并行查表更新 (b_hat, ϑ) —— 式 (3-16)
@@ -327,6 +353,7 @@ def solve_consensus_admm(
             scen=scen, theta_caps=theta_caps,
             b_hat=b_hat, theta=theta, lam=lam, mu=mu,
             rho=rho, rho_b=rho_b, time_limit_s=t_lim_iter,
+            prev_cnc=last_cnc_sol,
         )
         if not cnc_sol.feasible:
             history.append(dict(iter=it, feasible=False, status=cnc_sol.status))
@@ -338,6 +365,7 @@ def solve_consensus_admm(
                 break
             continue
 
+        last_cnc_sol = cnc_sol
         b_cur = cnc_sol.b
         tau_cur = cnc_sol.tau_ms
 
@@ -357,6 +385,8 @@ def solve_consensus_admm(
         if cand_obj < incumbent_obj:
             incumbent_obj = cand_obj
             incumbent_cnc = cnc_sol
+            if stop_on_first_feasible:
+                break
 
         # Step 3: 对偶乘子更新与自适应递增罚参数（严格对应算法 1 第 9-11 行）
         res_tau = float(np.max(np.abs(tau_cur - theta)))
@@ -383,8 +413,8 @@ def solve_consensus_admm(
             consec_converged = 0
 
         if res_tau > 0.75 * prev_res or res_b > 0:
-            rho = min(1.50 * rho, 12.0)
-            rho_b = min(1.55 * rho_b, 3.0)
+            rho = min(1.65 * rho, 35.0)
+            rho_b = min(1.55 * rho_b, 4.0)
         prev_res = res_tau
 
     total_dt = time.perf_counter() - t_start
@@ -728,7 +758,12 @@ def solve_b2_net_comp(scen: WorkshopScenario, cuc_lib: Optional[Dict] = None, ti
     return res_b2
 
 
-def solve_b3_comm_ctrl(scen: WorkshopScenario, cuc_lib: Optional[Dict] = None, max_iters: int = 10) -> ScheduleResult:
+def solve_b3_comm_ctrl(
+    scen: WorkshopScenario,
+    cuc_lib: Optional[Dict] = None,
+    max_iters: int = 10,
+    stop_on_first_feasible: bool = False,
+) -> ScheduleResult:
     """
     基线 B3（通 + 控两维联合设计）：
       控制周期 T_i、时延补偿增益 K_i=[Kx, Ku] 与多跳 TSN 门控 s_i 通过双共识 ADMM 联合寻优，
@@ -749,6 +784,7 @@ def solve_b3_comm_ctrl(scen: WorkshopScenario, cuc_lib: Optional[Dict] = None, m
     theta_caps = _build_theta_caps(scen, cuc_lib, mode="full")
 
     b_cur = np.zeros((N, M), dtype=float)
+    b_long = np.zeros((N, M), dtype=float)
     tau_cur = np.zeros(N, dtype=float)
     for i, lp in enumerate(scen.loops):
         t_min_fixedf = (scen.delta_sen_ms + scen.up_transit_ms(lp)
@@ -759,6 +795,7 @@ def solve_b3_comm_ctrl(scen: WorkshopScenario, cuc_lib: Optional[Dict] = None, m
             return ScheduleResult(method="B3_CommCtrl_2D", feasible=False, solve_time_s=time.perf_counter() - t0,
                                   note=f"Loop {i} infeasible under equal CPU f={f_share:.3f} (min tau={t_min_fixedf:.3f})")
         b_cur[i, feas_m[0]] = 1.0
+        b_long[i, feas_m[-1]] = 1.0
         tau_cur[i] = 0.5 * (t_min_fixedf + theta_caps[i, feas_m[0]])
 
     lam = np.zeros(N, dtype=float)
@@ -766,6 +803,28 @@ def solve_b3_comm_ctrl(scen: WorkshopScenario, cuc_lib: Optional[Dict] = None, m
     rho, rho_b = 0.65, 0.035
     incumbent_obj = np.inf
     incumbent_cnc: Optional[CNCSolution] = None
+    last_cnc_sol: Optional[CNCSolution] = None
+
+    for b_seed in (b_cur, b_long):
+        w_b3 = solve_cnc_step(
+            scen, theta_caps, b_seed, tau_cur, lam, mu, 0.3 * rho, 0.0,
+            fixed_b=b_seed, fixed_f=fixed_f, time_limit_s=2.0,
+        )
+        if w_b3.feasible:
+            j_w = sum(scen.w_app * (cuc_lib[(scen.loops[i].plant.class_id, "full")].curves[float(w_b3.T_ms[i])].eval_J(float(w_b3.tau_ms[i])) / scen.loops[i].plant.gamma_app) for i in range(N))
+            if np.isfinite(j_w):
+                incumbent_obj = float(j_w + w_b3.net_cost)
+                incumbent_cnc = w_b3
+                b_cur, tau_cur = w_b3.b.copy(), w_b3.tau_ms.copy()
+                break
+
+    if stop_on_first_feasible and incumbent_cnc is not None:
+        return _finalize_and_refine(
+            method="B3_CommCtrl_2D", scen=scen, cuc_lib=cuc_lib, mode="full",
+            b_val=incumbent_cnc.b, f_val=incumbent_cnc.f_cores, tc_val=incumbent_cnc.tc_ms,
+            a_val=incumbent_cnc.a_ms, o_up1_val=incumbent_cnc.o_up1_ms, o_dn1_val=incumbent_cnc.o_dn1_ms,
+            tau_val=incumbent_cnc.tau_ms, solve_time_s=time.perf_counter() - t0,
+        )
 
     for it in range(1, max_iters + 1):
         b_hat = np.zeros((N, M), dtype=float)
@@ -800,6 +859,8 @@ def solve_b3_comm_ctrl(scen: WorkshopScenario, cuc_lib: Optional[Dict] = None, m
         if ok and (j_sum + cnc_sol.net_cost) < incumbent_obj:
             incumbent_obj = j_sum + cnc_sol.net_cost
             incumbent_cnc = cnc_sol
+            if stop_on_first_feasible:
+                break
 
         res_tau = float(np.max(np.abs(tau_cur - theta)))
         res_b = int(np.sum(np.abs(b_cur - b_hat) > 0.5))

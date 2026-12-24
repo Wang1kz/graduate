@@ -1,0 +1,78 @@
+{
+  "generated_at": "2026-12-24 19:55:08",
+  "total_runtime_s": 878.63,
+  "exp1_capacity": [
+    {
+      "f_max_cores": 1.6,
+      "B1_Serial": 3,
+      "B2_NetComp": 3,
+      "B3_CommCtrl": 7,
+      "B4_NoKu": 5,
+      "Proposed_3D": 9
+    },
+    {
+      "f_max_cores": 2.2,
+      "B1_Serial": 4,
+      "B2_NetComp": 5,
+      "B3_CommCtrl": 10,
+      "B4_NoKu": 6,
+      "Proposed_3D": 12
+    },
+    {
+      "f_max_cores": 2.8,
+      "B1_Serial": 5,
+      "B2_NetComp": 6,
+      "B3_CommCtrl": 12,
+      "B4_NoKu": 8,
+      "Proposed_3D": 14
+    },
+    {
+      "f_max_cores": 3.4,
+      "B1_Serial": 6,
+      "B2_NetComp": 8,
+      "B3_CommCtrl": 13,
+      "B4_NoKu": 9,
+      "Proposed_3D": 14
+    }
+  ],
+  "exp3_global_gap": [
+    {
+      "n_loops": 4,
+      "obj_global": 1.01993,
+      "time_global_s": 0.455,
+      "obj_admm": 1.00265,
+      "time_admm_s": 2.573,
+      "gap_pct": -1.694,
+      "admm_iters": 7,
+      "final_res_tau_us": 11.41
+    },
+    {
+      "n_loops": 6,
+      "obj_global": 1.34391,
+      "time_global_s": 1.095,
+      "obj_admm": 1.34431,
+      "time_admm_s": 8.503,
+      "gap_pct": 0.03,
+      "admm_iters": 11,
+      "final_res_tau_us": 22.73
+    },
+    {
+      "n_loops": 8,
+      "obj_global": 1.99805,
+      "time_global_s": 1.874,
+      "obj_admm": 1.97659,
+      "time_admm_s": 13.024,
+      "gap_pct": -1.074,
+      "admm_iters": 9,
+      "final_res_tau_us": 2.76
+    }
+  ],
+  "exp4_sim_summary": {
+    "sim_duration_ms": 3200.0,
+    "total_tt_packets": 175991,
+    "total_be_packets": 164772,
+    "total_guard_band_blocks": 60614,
+    "max_tt_jitter_us": 4.547473508864641e-10,
+    "all_aod_satisfied": true
+  }
+}
