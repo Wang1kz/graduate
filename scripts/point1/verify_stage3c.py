@@ -94,13 +94,25 @@ def main():
 
     tot_q7_blocks = sum(pt.q7_gate_blocks for pt in sim_qbv.ports.values())
     assert rep_qbv.max_tt_jitter_us < 1e-4, f"Expected zero TT jitter under 802.1Qbv, got {rep_qbv.max_tt_jitter_us} us"
-    assert tot_q7_blocks == 0, f"TT frames should never hit Q7 gate close under valid schedule, got {tot_q7_blocks}"
+    early = sum(pt.q7_early_blocks for pt in sim_qbv.ports.values())
+    max_err = max(pt.max_tt_start_error_ms for pt in sim_qbv.ports.values())
+    print("Q7 attempts rejected, early, max start error (ms)", tot_q7_blocks, early, max_err)
+    for pt in sim_qbv.ports.values():
+        if pt.q7_first_block:
+            print("link, loop, cycle, window, now, planned, remaining, serialization", pt.q7_first_block)
+    assert tot_q7_blocks == early, "TT frame blocked at or after its planned start"
+    assert max_err < 1e-6, "TT transmission outside its planned slot"
+    for i, metric in enumerate(rep_qbv.loop_metrics):
+        expected = int(np.floor((sim_qbv.sim_duration_ms - sched.a_ms[i] - sched.tau_ms[i]+1e-9)
+                                / sched.T_ms[i])) + 1
+        assert metric.completed_cycles == expected, (i, metric.completed_cycles, expected)
+    assert rep_qbv.max_tau_plan_err_us < 1e-4
     assert rep_qbv.total_guard_band_blocks > 0, "Guard band should actively block oversized late BE frames!"
     assert rep_no_gb.max_tt_jitter_us > 20.0, "Without Guard Band, 1500B BE frames should cause measurable TT jitter!"
 
     # 导出 tsnkit 标准兼容四表 CSV 核验
     import os
-    out_csv_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "figures", "point1", "tsnkit_export")
+    out_csv_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tmp", "verify3c", "tsnkit_export")
     csv_paths = export_tsnkit_configs(scen, sched.T_ms, sched.o_up1_ms, sched.o_dn1_ms, sched.gcl_by_link, out_csv_dir, prefix="N8_admm")
     print(f"  ● 已导出 tsnkit 兼容四表配置 ({list(csv_paths.keys())}) -> {out_csv_dir} | Q7 门控越界阻塞数 = {tot_q7_blocks}")
 

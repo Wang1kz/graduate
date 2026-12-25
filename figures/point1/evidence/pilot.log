@@ -1,0 +1,7 @@
+4 A=optimal mip_gap=0.00010816386559542363 B=SOCP 1.002544721883595 0.7046367000002647
+6 A=optimal mip_gap=0.00037203446010689283 B=SOCP 1.3434847435223265 2.416967900004238
+8 A=optimal mip_gap=0.0004958119419332773 B=SOCP 1.97555730218331 4.214339600002859
+10 A=optimal mip_gap=0.0 B=failed inf 19.27498139999807
+D:\毕业论文\.venv\Lib\site-packages\cvxpy\problems\problem.py:1407: UserWarning: Solution may be inaccurate. Try another solver, adjusting the solver settings, or solve with verbose=True for more information.
+  warnings.warn(
+12 A=optimal_inaccurate mip_gap=0.024992275077873275 B=SOCP 3.3861472436917976 36.53198770000017

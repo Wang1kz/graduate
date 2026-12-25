@@ -1,0 +1,4 @@
+D:\毕业论文\.venv\Lib\site-packages\cvxpy\problems\problem.py:1407: UserWarning: Solution may be inaccurate. Try another solver, adjusting the solver settings, or solve with verbose=True for more information.
+  warnings.warn(
+{'n_loops': 15, 'f_max_cores': 3.4, 'omega_tt': 0.35, 'tt_slot_us': 175.0, 'feasible': 1, 'status': 'warm=nominal', 'cpu_used': 3.2680797941533166, 'tt_pct': 18.07999999999993, 'periods_ms': '1.0 2.0 2.0 1.0 2.0 2.0 1.0 2.0 2.0 1.0 2.0 2.0 1.0 2.0 2.0'}
+{'n_loops': 15, 'f_max_cores': 2.8, 'omega_tt': 0.35, 'tt_slot_us': 175.0, 'feasible': 1, 'status': 'warm=max_cap', 'cpu_used': 2.7999999999949954, 'tt_pct': 15.259999999999946, 'periods_ms': '1.0 2.0 4.0 1.0 4.0 2.0 1.0 2.0 4.0 1.0 2.0 4.0 1.0 2.0 4.0'}

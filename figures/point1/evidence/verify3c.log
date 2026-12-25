@@ -1,0 +1,20 @@
+==========================================================================================
+研究点一 · 阶段 3C 自检：微秒级 IEEE 802.1Qbv 离散事件排队 + 10μs 连续物理伺服耦合仿真
+==========================================================================================
+D:\毕业论文\.venv\Lib\site-packages\cvxpy\problems\problem.py:1407: UserWarning: Solution may be inaccurate. Try another solver, adjusting the solver settings, or solve with verbose=True for more information.
+  warnings.warn(
+
+[3C-1] 多跳报文离散事件仿真 vs 理论增广矩阵 A_cl^40 z(0) 相对误差 = 3.03e-32 (机器精度一致 ✅)
+
+[3C-2] 3.6 秒物理时长（197,991 个 TT 帧 + 185,884 个突发 500~1500B BE 背景帧）仿真耗时 = 11.74 s:
+  ● 开启 802.1Qbv Guard Band: 触发保护带拦截 BE 大包 = 60,064 次 | 全网最大闭环时延抖动 = 0.0000 μs | 与规划 τ* 偏差 = 0.0000 μs ✅
+  ● 关闭 Guard Band (反事实): 发生 BE 大包越界挤占 TT 门控 = 32,830 次 | 全网最大闭环时延抖动暴增至 = 234571.81 μs ⚠️
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "D:\毕业论文\scripts\point1\verify_stage3c.py", line 165, in <module>
+    main()
+  File "D:\毕业论文\scripts\point1\verify_stage3c.py", line 97, in main
+    assert tot_q7_blocks == 0, f"TT frames should never hit Q7 gate close under valid schedule, got {tot_q7_blocks}"
+           ^^^^^^^^^^^^^^^^^^
+AssertionError: TT frames should never hit Q7 gate close under valid schedule, got 1

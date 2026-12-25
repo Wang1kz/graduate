@@ -92,6 +92,9 @@ class TSNEgressPort:
         self.tx_count_be: int = 0
         self.guard_band_blocks: int = 0
         self.q7_gate_blocks: int = 0
+        self.q7_early_blocks = 0
+        self.q7_first_block = None
+        self.max_tt_start_error_ms = 0.0
         self.tt_wait_due_to_be_overrun: int = 0
 
         # 将规划器输出的超周期窗口表编译为标准 IEEE 802.1Qbv 门控掩码时间表：
@@ -434,6 +437,15 @@ class ClosedLoopTSNSimulator:
             self._seq += 1
             heapq.heappush(self._pq, (float(t_ms), int(evt_type), self._seq, data))
 
+    def _planned_start(self, pkt: Packet) -> float:
+        """只做审计，不参与队列选择、门控判定和事件推进。"""
+        i = pkt.loop_id
+        if pkt.direction == "UP":
+            first, offsets = self.sched.o_up1_ms, self.scen.hop_offsets_up
+        else:
+            first, offsets = self.sched.o_dn1_ms, self.scen.hop_offsets_dn
+        return pkt.cycle_k*self.sched.T_ms[i] + first[i] + offsets(self.scen.loops[i])[pkt.hop_idx]
+
     def _try_schedule_port(self, lid: str, t_now: float):
         """
         IEEE 802.1Qbv 出端口核心调度逻辑：
@@ -472,6 +484,12 @@ class ClosedLoopTSNSimulator:
                     continue
                 if prio == 7 and rem_open < tx_ms - 1e-6:
                     port.q7_gate_blocks += 1
+                    planned = self._planned_start(pkt)
+                    if t_now < planned - 1e-6:
+                        port.q7_early_blocks += 1
+                    if port.q7_first_block is None:
+                        port.q7_first_block = (lid, pkt.loop_id+1, pkt.cycle_k, gcl_e.tag,
+                                               t_now, planned, rem_open, tx_ms)
                     continue
 
             # 出队上线序列化传输
@@ -479,6 +497,8 @@ class ClosedLoopTSNSimulator:
             port.wire_busy_until_ms = t_now + tx_ms
             if prio == 7:
                 port.tx_count_tt += 1
+                port.max_tt_start_error_ms = max(port.max_tt_start_error_ms,
+                                                 abs(t_now - self._planned_start(pkt)))
             else:
                 port.tx_count_be += 1
 

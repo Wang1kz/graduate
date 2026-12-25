@@ -1,0 +1,19 @@
+[Exp 3] 32段集中式参照与 ADMM，F_max=3.2，串行端到端计时
+4 A=optimal mip_gap=1.9895873699593385e-05 B=SOCP 1.0025555104552497 0.5732859999989159
+{'n_loops': 4, 'n_pwl_segs': 32, 'obj_global': 1.0025555104552497, 'time_global_s': 0.5732859999989159, 'obj_admm': 1.0025940618507587, 'time_admm_s': 5.3834863000010955, 'gap_pct': 0.0038453128138018445, 'admm_iters': 10, 'final_res_tau_us': 0.2685529812537224, 'final_res_b': 0, 'converged': 1, 'ref_status': 'A=optimal mip_gap=1.9895873699593385e-05 B=SOCP', 'admm_status': 'iters=10 best=iter10'}
+6 A=optimal mip_gap=6.606413301428035e-05 B=SOCP 1.3431618493010156 2.112918400001945
+{'n_loops': 6, 'n_pwl_segs': 32, 'obj_global': 1.3431618493010156, 'time_global_s': 2.112918400001945, 'obj_admm': 1.3458132844825643, 'time_admm_s': 8.910023399999773, 'gap_pct': 0.19740250833721704, 'admm_iters': 9, 'final_res_tau_us': 1.4498475753299545e-06, 'final_res_b': 0, 'converged': 1, 'ref_status': 'A=optimal mip_gap=6.606413301428035e-05 B=SOCP', 'admm_status': 'iters=9 best=iter6'}
+8 A=optimal mip_gap=0.0 B=SOCP 1.9755293078495755 2.346790099996724
+D:\毕业论文\.venv\Lib\site-packages\cvxpy\problems\problem.py:1407: UserWarning: Solution may be inaccurate. Try another solver, adjusting the solver settings, or solve with verbose=True for more information.
+  warnings.warn(
+{'n_loops': 8, 'n_pwl_segs': 32, 'obj_global': 1.9755293078495755, 'time_global_s': 2.346790099996724, 'obj_admm': 1.975597418671364, 'time_admm_s': 18.504317099999753, 'gap_pct': 0.003447725200429067, 'admm_iters': 8, 'final_res_tau_us': 0.7600020332658719, 'final_res_b': 0, 'converged': 1, 'ref_status': 'A=optimal mip_gap=0.0 B=SOCP', 'admm_status': 'iters=8 best=iter8'}
+10 A=optimal_inaccurate mip_gap=0.02341499905496299 B=SOCP 2.789656106834475 61.37787989999924
+{'n_loops': 10, 'n_pwl_segs': 32, 'obj_global': 2.789656106834475, 'time_global_s': 61.37787989999924, 'obj_admm': 3.3924636313129604, 'time_admm_s': 96.97091670000373, 'gap_pct': 21.608667928697248, 'admm_iters': 12, 'final_res_tau_us': '', 'final_res_b': '', 'converged': 0, 'ref_status': 'A=optimal_inaccurate mip_gap=0.02341499905496299 B=SOCP', 'admm_status': 'iters=12 best=iter11'}
+12 A=optimal_inaccurate mip_gap=0.02128832495845545 B=SOCP 3.3740467744636873 61.80366659999709
+{'n_loops': 12, 'n_pwl_segs': 32, 'obj_global': 3.3740467744636873, 'time_global_s': 61.80366659999709, 'obj_admm': 5.176880539492962, 'time_admm_s': 86.11288739999873, 'gap_pct': 53.43238803545749, 'admm_iters': 12, 'final_res_tau_us': '', 'final_res_b': '', 'converged': 0, 'ref_status': 'A=optimal_inaccurate mip_gap=0.02128832495845545 B=SOCP', 'admm_status': 'iters=12 best=iter10'}
+
+======================================================================================
+[Exp 4B] 运行本文方案 3.2s 物理时长逐回路精度核验、门控消抖时序拆解与反事实波形采样
+======================================================================================
+  闭环实测数据与波形采样已落盘: TT总发包=175,991, BE保护带拦截=53,588, 最大TT抖动=0.0000 μs
+165343 True

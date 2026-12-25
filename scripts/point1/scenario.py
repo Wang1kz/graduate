@@ -25,7 +25,7 @@ class LinkSpec:
     rate_mbps: float          # 链路速率 R_e (Mbps；1 Mbps = 1000 bit/ms)
     d_prop_ms: float          # 传播时延 d_prop (ms)
     d_sw_ms: float            # 交换机存储转发固定处理时延上界 d_sw (ms)
-    delta_gb_ms: float        # 门控保护带与时钟同步裕度 δ_gb (ms，对应假设 A2/A4)
+    delta_gb_ms: float        # TT 窗尾固定同步裕度 δ_gb（前瞻检查另计） (ms，对应假设 A2/A4)
     is_uplink_dir: bool       # 用于区分上/下行方向的非 TT 保护伪流错相偏移
 
     @property
@@ -123,7 +123,7 @@ class WorkshopScenario:
         """
         上行与下行全双工链路的非 TT 保护伪流固定起点偏移：
           - 上行链路：TT 可用槽在 [0, 0.15) 与 [0.50, 0.65) ms，故 BE 伪流起点 0.15 ms（占 [0.15, 0.50)）；
-          - 下行链路：错相 +0.20 ms，使边缘计算完成后在周期中后段亦有对称下行 TT 窗口。
+          - 下行链路：TT 可用槽在 [0.35, 0.50) ms 内，使边缘计算完成后在周期中后段亦有对称下行 TT 窗口。
         两条有向链路独立全双工，各自的 BE 保护比例均严格等于 1 - ω_TT = 70%。
         """
         lk = self.links[link_id]
@@ -217,17 +217,17 @@ def build_workshop_topology() -> Dict[str, LinkSpec]:
           CELL1 <-> SW1 (100 Mbps) ---\
           CELL2 <-> SW2 (100 Mbps) ----+--> SW4 (汇聚) <--> SW5 (核心) <==1 Gbps==> EDGE (边缘服务器)
           CELL3 <-> SW3 <-> SW1        /    CELL4 <-> SW4 (近端工位)
-      - 回路跳数覆盖 2 跳（往返 4 跳）、3 跳（往返 6 跳）、4 跳（往返 8 跳）异构路径，
+      - 回路跳数覆盖 3 跳（往返 6 跳）、4 跳（往返 8 跳）、5 跳（往返 10 跳）异构路径，
         且全部控制流最终汇聚至瓶颈干线 SW4<->SW5<->EDGE。
     """
     links: Dict[str, LinkSpec] = {}
 
     def add_duplex(n1: str, n2: str, rate_mbps: float):
         if rate_mbps >= 1000.0:
-            # 1 Gbps 汇聚干线：依据假设 A2（无 802.1Qbu 抢占），窗口计入 MTU 保护与同步裕度 8.0 μs
+            # 1 Gbps 汇聚干线：TT 窗尾固定同步裕度 8.0 μs
             d_prop, d_sw, d_gb = 0.0005, 0.0025, 0.0080
         else:
-            # 100 Mbps 现场工业以太网链路：传播 0.5 μs，转发 3.5 μs，同步保护带 1.6 μs
+            # 100 Mbps 现场工业以太网链路：传播 0.5 μs，转发 3.5 μs，TT 窗尾固定同步裕度 1.6 μs
             d_prop, d_sw, d_gb = 0.0005, 0.0035, 0.0016
         up_id = f"{n1}->{n2}"
         dn_id = f"{n2}->{n1}"

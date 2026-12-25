@@ -90,6 +90,7 @@ def build_cnc_constraint_system(
     fixed_b: Optional[np.ndarray] = None,
     fixed_f: Optional[np.ndarray] = None,
     fixed_int_dict: Optional[dict] = None,
+    inner_cpu: bool = False,
 ) -> Tuple[List, dict]:
     """
     构建 CNC 侧算网物理约束系统 (C2)-(C5)。
@@ -129,8 +130,15 @@ def build_cnc_constraint_system(
             for i in range(N):
                 cons.append(cp.SOC(f_var[i] + tc_var[i],
                                    cp.hstack([2.0 * np.sqrt(c_vec[i]), f_var[i] - tc_var[i]])))
+        elif inner_cpu:
+            # 凸函数 c/f 的相邻割线最大值是保守上界，令集中式整数解可进入同一段精修。
+            grid = np.geomspace(scen.f_min_core, scen.f_core_max, 65)
+            lft, rgt = grid[:-1], grid[1:]
+            slopes = -c_vec[:, None] / (lft * rgt)
+            intercepts = c_vec[:, None] * (1/lft + 1/rgt)
+            cons.append(tc_var[:, None] >= intercepts + cp.multiply(slopes, f_var[:, None]))
         else:
-            # 12 条几何等比分布切线簇（带 1.002 内缩安全裕度，保证整数结构在 Stage B Clarabel 精确旋转锥下 100% 可行，且矩阵极度紧凑）
+            # 12 条几何等比分布切线簇（带 1.002 内缩安全裕度，须做精确锥复核，且矩阵极度紧凑）
             f_knots = np.geomspace(scen.f_min_core, scen.f_core_max, 12)
             c_safe = c_vec * 1.002
             const_mat = (2.0 * c_safe[:, None]) / f_knots[None, :]
@@ -254,10 +262,11 @@ def polish_continuous_socp(
     rho: float = 0.0,
     min_sum_tau: bool = False,
     tau_lo: Optional[np.ndarray] = None,
+    pwl_segments: Optional[np.ndarray] = None,
 ) -> Optional[dict]:
     """
-    Stage B：固定离散变量 (b, n_be, n_pair)，用 Clarabel 内点法在 <10 ms 内求解
-    100% 精确的连续旋转二阶锥规划（SOCP），彻底消除切平面外逼近误差！
+    Stage B：固定离散变量 (b, n_be, n_pair)，用 Clarabel 内点法求解
+    连续旋转二阶锥规划（SOCP），彻底消除切平面外逼近误差！
     """
     N = len(scen.loops)
     M = len(scen.periods_ms)
@@ -278,7 +287,11 @@ def polish_continuous_socp(
         cons.append(tau_var >= tau_lo)
 
     f_net_expr = compute_net_cpu_cost_expr(scen, b_fixed, f_var)
-    if min_sum_tau:
+    if pwl_segments is not None:
+        left, right, intercept, slope = pwl_segments.T
+        cons.extend([tau_var >= left, tau_var <= right])
+        obj = f_net_expr + cp.sum(intercept) + slope @ tau_var
+    elif min_sum_tau:
         obj = cp.sum(tau_var)
     else:
         obj = f_net_expr
@@ -318,6 +331,62 @@ def extract_fixed_ints(int_vars: dict) -> dict:
     }
 
 
+def fast_fixed_period_pack(
+    scen: WorkshopScenario,
+    theta_caps: np.ndarray,
+    b_fixed: np.ndarray,
+    fixed_f: Optional[np.ndarray] = None,
+    time_limit_s: float = 4.0,
+) -> CNCSolution:
+    """
+    Phase-0 固定周期线性快速可行热启动（不含 18 段二次切线簇，直接寻找合法门控整数并在 Stage B 用 Clarabel 精确锥精修）。
+    """
+    t0 = time.perf_counter()
+    N = len(scen.loops)
+    periods = np.asarray(scen.periods_ms, dtype=float)
+    M = len(periods)
+
+    b_param = cp.Parameter((N, M), value=b_fixed)
+    f_var = cp.Variable(N, pos=True)
+    tc_var = cp.Variable(N, pos=True)
+    a_var = cp.Variable(N)
+    o_up1_var = cp.Variable(N)
+    o_dn1_var = cp.Variable(N)
+    tau_var = cp.Variable(N)
+
+    cons, int_vars = build_cnc_constraint_system(
+        scen, b_param, f_var, tc_var, a_var, o_up1_var, o_dn1_var, tau_var,
+        theta_caps=theta_caps, use_exact_soc=False, fixed_b=b_fixed, fixed_f=fixed_f,
+        inner_cpu=True,
+    )
+    f_net_expr = compute_net_cpu_cost_expr(scen, b_fixed, f_var)
+    prob = cp.Problem(cp.Minimize(f_net_expr + 0.05 * cp.sum(tau_var)), cons)
+    try:
+        prob.solve(solver=cp.SCIPY, scipy_options={"time_limit": float(time_limit_s), "mip_rel_gap": 0.12})
+    except Exception as e:
+        return CNCSolution(feasible=False, status=f"error:{e}", solve_time_s=time.perf_counter() - t0)
+
+    if tau_var.value is None:
+        return CNCSolution(feasible=False, status=str(prob.status), solve_time_s=time.perf_counter() - t0)
+
+    fixed_ints = extract_fixed_ints(int_vars)
+    pol = polish_continuous_socp(
+        scen=scen, theta_caps=theta_caps, b_fixed=b_fixed, fixed_ints=fixed_ints, fixed_f=fixed_f,
+    )
+    dt = time.perf_counter() - t0
+    if pol is None:
+        return CNCSolution(feasible=False, status="SOCP polish failed", solve_time_s=dt)
+    return CNCSolution(
+        feasible=True, status="warm_polished_socp", solve_time_s=dt,
+        b=b_fixed.copy(), T_ms=b_fixed @ periods,
+        f_cores=pol["f_cores"], tc_ms=pol["tc_ms"],
+        a_ms=pol["a_ms"], o_up1_ms=pol["o_up1_ms"], o_dn1_ms=pol["o_dn1_ms"],
+        tau_ms=pol["tau_ms"], net_cost=pol["net_cost"],
+        max_cone_viol=pol["max_cone_viol"],
+        fixed_ints=fixed_ints,
+    )
+
+
 def solve_cnc_step(
     scen: WorkshopScenario,
     theta_caps: np.ndarray,
@@ -352,6 +421,7 @@ def solve_cnc_step(
     cons, int_vars = build_cnc_constraint_system(
         scen, b_var, f_var, tc_var, a_var, o_up1_var, o_dn1_var, tau_var,
         theta_caps=theta_caps, use_exact_soc=False, fixed_b=fixed_b, fixed_f=fixed_f,
+        inner_cpu=True,
     )
 
     # 向量化二次增广罚项 (τ_i - ϑ_i)^2 的零点加密切线紧逼近（消除零点附近平坦死区，死区半径压缩至 ±3 μs）
@@ -359,7 +429,7 @@ def solve_cnc_step(
         -1.60, -1.00, -0.60, -0.35, -0.20, -0.10, -0.05, -0.02, -0.006,
          0.006,  0.02,  0.05,  0.10,  0.20,  0.35,  0.60,  1.00,  1.60,
     ], dtype=float)
-    diff_col = cp.reshape(tau_var - theta, (N, 1))
+    diff_col = cp.reshape(tau_var - theta, (N, 1), order="F")
     cons.append(sq_var[:, None] >= 2.0 * (diff_col @ d_knots[None, :]) - (d_knots[None, :] ** 2))
 
     f_net_expr = compute_net_cpu_cost_expr(scen, b_var, f_var)
@@ -387,7 +457,7 @@ def solve_cnc_step(
     b_val = np.round(np.asarray(b_var.value, dtype=float)) if fixed_b is None else fixed_b.copy()
     fixed_ints = extract_fixed_ints(int_vars)
 
-    # Stage B: Clarabel 精确连续旋转二阶锥精修 (< 10 ms)
+    # Stage B: Clarabel 精确连续旋转二阶锥精修
     pol = polish_continuous_socp(
         scen=scen, theta_caps=theta_caps, b_fixed=b_val, fixed_ints=fixed_ints,
         fixed_f=fixed_f, lam=lam, theta=theta, rho=rho,
@@ -402,20 +472,7 @@ def solve_cnc_step(
 
     dt = time.perf_counter() - t0
     if pol is None:
-        f_val = np.asarray(f_var.value, dtype=float)
-        c_vec = np.array([lp.plant.wcet_ms_core for lp in scen.loops])
-        tc_val = np.maximum(np.asarray(tc_var.value, dtype=float), c_vec / np.maximum(f_val, 1e-9))
-        cand_sol = CNCSolution(
-            feasible=True, status=str(prob.status), solve_time_s=dt,
-            b=b_val, T_ms=b_val @ periods, f_cores=f_val, tc_ms=tc_val,
-            a_ms=np.asarray(a_var.value, dtype=float),
-            o_up1_ms=np.asarray(o_up1_var.value, dtype=float),
-            o_dn1_ms=np.asarray(o_dn1_var.value, dtype=float),
-            tau_ms=np.asarray(tau_var.value, dtype=float),
-            net_cost=float(f_net_expr.value),
-            max_cone_viol=float(np.max(c_vec - f_val * tc_val)),
-            fixed_ints=fixed_ints,
-        )
+        return CNCSolution(feasible=False, status="SOCP polish failed", solve_time_s=dt)
     else:
         cand_sol = CNCSolution(
             feasible=True, status="optimal_polished_socp", solve_time_s=dt,
@@ -427,9 +484,9 @@ def solve_cnc_step(
             fixed_ints=fixed_ints,
         )
 
-    # 若上一轮已锁定合法整数结构，同步用 Clarabel 内点法 (<6ms) 在当前对偶场下精修对比，消除 MILP 1.2% 间隙抖动
+    # 若上一轮已锁定合法整数结构，仅在同一周期选择结构下用 Clarabel 内点法精修对比，严禁旧周期阻断新周期跳变
     if prev_cnc is not None and prev_cnc.feasible and prev_cnc.fixed_ints is not None:
-        if fixed_b is None or np.allclose(prev_cnc.b, fixed_b):
+        if np.allclose(prev_cnc.b, cand_sol.b) and (fixed_b is None or np.allclose(prev_cnc.b, fixed_b)):
             pol_prev = polish_continuous_socp(
                 scen=scen, theta_caps=theta_caps, b_fixed=prev_cnc.b, fixed_ints=prev_cnc.fixed_ints,
                 fixed_f=fixed_f, lam=lam, theta=theta, rho=rho,

@@ -1,0 +1,6 @@
+SDP failure rejected Loop 0 failed SDP/AoD/certificate check at Ti=1.0, tau_i=0.8716080003942734
+Stage B failure rejected A=optimal mip_gap=1.9895873699593385e-05 B=failed
+D:\毕业论文\.venv\Lib\site-packages\cvxpy\problems\problem.py:1407: UserWarning: Solution may be inaccurate. Try another solver, adjusting the solver settings, or solve with verbose=True for more information.
+  warnings.warn(
+N=15 independent repeat True iters=0 best=iter1 27.369575199998508
+Certificates 15 CPU 3.3404477747615013 max defect 5.442132781039683e-09

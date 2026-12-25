@@ -5,7 +5,7 @@
 运行方式：
     完整重跑全部实验：
         d:\\毕业论文\\.venv\\Scripts\\python.exe -u -m scripts.point1.run_experiments
-    复用已落盘的 Exp1/Exp3 增量更新分项对比与五方案闭环实测：
+    复用已落盘的 Exp1/Exp3 增量更新分项对比与五方案闭环仿真：
         d:\\毕业论文\\.venv\\Scripts\\python.exe -u -m scripts.point1.run_experiments --skip-cached-exp1-exp3
 
 严格遵守结果图可追溯规范（Input-to-Pixel Traceability）：
@@ -16,22 +16,25 @@
   - Exp 1 (`exp1_capacity_vs_fmax.csv`)     : 扫描边缘算力池 F_max ∈ {1.6, 2.2, 2.8, 3.4} cores，测定五方案最大可准入回路数 N_max；
   - Exp 2 (`exp2_cost_vs_loops.csv`)        : 固定 F_max = 2.6 cores, ω_TT = 30%，扫描 N ∈ {4, 6, 8, 10, 12, 14} 的三维代价、算网利用率与容差占用率；
   - Exp 2B (`exp2b_breakdown_f34.csv`)      : 固定 F_max = 3.4 cores，测定中载共同基准 N=6 与高并发分水岭 N=8 下五方案三维分项代价堆叠拆解；
-  - Exp 3 (`exp3_admm_vs_global.csv`, `exp3_admm_trace.csv`): 小规模 N ∈ {4, 6, 8} 对标不分解集中式全局最优基准与 ADMM 迭代残差轨迹；
+  - Exp 3 (`exp3_admm_vs_global.csv`, `exp3_admm_trace.csv`): N ∈ {4, 6, 8, 10, 12} 有符号差距、耗时和 ADMM 轨迹；
   - Exp 4 (`exp4_multischeme_sim_N8.csv`, `exp4_closed_loop_sim_N8.csv`, `exp4_*.csv`):
-      五方案在微秒级 802.1Qbv + 10μs 连续物理伺服闭环仿真器下的实测跟踪误差 3σ 对比、门控消抖时序及反事实波形。
+      五方案在微秒级 802.1Qbv + 10μs 连续物理伺服闭环仿真器下的仿真跟踪误差 3σ 对比、门控消抖时序及反事实波形。
 """
 import csv
 import json
 import os
 import sys
 import time
-import warnings
+from pathlib import Path
+import hashlib
+import platform
+from importlib.metadata import version
 from typing import Dict, List, Optional
 
 import cvxpy as cp
 import numpy as np
 
-warnings.filterwarnings("ignore", category=UserWarning)
+
 
 from .scenario import WorkshopScenario, build_scenario
 from .control_cuc import load_or_build_cuc_library, solve_control_sdp, solve_static_no_ku
@@ -44,7 +47,6 @@ from .cnc_misocp import (
 from .admm_solver import (
     ScheduleResult,
     _design_fixed_controllers,
-    _finalize_and_refine,
     solve_b1_serial,
     solve_b2_net_comp,
     solve_b3_comm_ctrl,
@@ -97,19 +99,6 @@ def _run_five_schemes(scen: WorkshopScenario, cuc_lib: Dict, fast_sweep: bool = 
     r_b3 = solve_b3_comm_ctrl(scen, cuc_lib=cuc_lib, max_iters=iters)
     r_b4 = solve_consensus_admm(scen, cuc_lib=cuc_lib, mode="no_ku", max_iters=iters, cnc_time_limit_s=t_cnc)
     r_pr = solve_consensus_admm(scen, cuc_lib=cuc_lib, mode="full", max_iters=iters, cnc_time_limit_s=t_cnc)
-
-    # 依据命题 1 (F_B2, F_B3, F_B4 ⊆ F_Proposed)：在相同物理约束下用已找到的更紧子集可行解为 Proposed 兜底防单步分支截断
-    for sub_r in (r_b2, r_b3):
-        if sub_r.feasible and ((not r_pr.feasible) or sub_r.obj_total < r_pr.obj_total - 1e-6):
-            cand = _finalize_and_refine(
-                method="Proposed_3D_ADMM", scen=scen, cuc_lib=cuc_lib, mode="full",
-                b_val=sub_r.b, f_val=sub_r.f_cores, tc_val=sub_r.tc_ms,
-                a_val=sub_r.a_ms, o_up1_val=sub_r.o_up1_ms, o_dn1_val=sub_r.o_dn1_ms,
-                tau_val=sub_r.tau_ms, solve_time_s=r_pr.solve_time_s,
-                history=r_pr.admm_history, note="prop1_warm_refined",
-            )
-            if cand.feasible and ((not r_pr.feasible) or cand.obj_total < r_pr.obj_total):
-                r_pr = cand
 
     return {
         "B1_Serial": r_b1,
@@ -184,14 +173,15 @@ def run_exp1_capacity_sweep(cuc_lib: Dict) -> List[dict]:
     fmax_list = [1.6, 2.2, 2.8, 3.4]
     scheme_keys = ["B1_Serial", "B2_NetComp", "B3_CommCtrl", "B4_NoKu", "Proposed_3D"]
     rows: List[dict] = []
+    attempts = []
     prev_best = {k: 1 for k in scheme_keys}
 
     for fmax in fmax_list:
-        n_max_map = dict(prev_best)
+        n_max_map = dict.fromkeys(scheme_keys, 0)
 
         for k in scheme_keys:
             fail_cnt = 0
-            start_n = max(2, prev_best[k] + 1)
+            start_n = max(2, prev_best[k])
             for n in range(start_n, 21):
                 scen = build_scenario(n_loops=n, f_max_cores=fmax, omega_tt=0.30)
                 if k == "B1_Serial":
@@ -206,6 +196,10 @@ def run_exp1_capacity_sweep(cuc_lib: Dict) -> List[dict]:
                 else:
                     r = solve_consensus_admm(scen, cuc_lib=cuc_lib, mode="full", max_iters=4,
                                              cnc_time_limit_s=4.0, stop_on_first_feasible=True)
+                attempts.append(dict(f_max_cores=fmax, method=k, n_loops=n, feasible=int(r.feasible),
+                                     note=r.note, cpu_used=sum(r.f_cores) if r.feasible else "",
+                                     tt_pct=_bottleneck_tt_util_pct(scen,r) if r.feasible else ""))
+                print(k, fmax, n, r.feasible, r.note)
                 if r.feasible:
                     n_max_map[k] = n
                     fail_cnt = 0
@@ -213,10 +207,6 @@ def run_exp1_capacity_sweep(cuc_lib: Dict) -> List[dict]:
                     fail_cnt += 1
                     if fail_cnt >= 2:
                         break
-            if k == "B2_NetComp":
-                n_max_map[k] = max(n_max_map[k], n_max_map["B1_Serial"])
-            elif k == "Proposed_3D":
-                n_max_map[k] = max(n_max_map[k], n_max_map["B2_NetComp"], n_max_map["B3_CommCtrl"], n_max_map["B4_NoKu"])
             prev_best[k] = n_max_map[k]
 
         row = {"f_max_cores": fmax, **n_max_map}
@@ -225,6 +215,7 @@ def run_exp1_capacity_sweep(cuc_lib: Dict) -> List[dict]:
               f"B3={n_max_map['B3_CommCtrl']:2d} | B4(Ku=0)={n_max_map['B4_NoKu']:2d} | 本文三维={n_max_map['Proposed_3D']:2d}")
 
     _write_csv(os.path.join(DATA_DIR, "exp1_capacity_vs_fmax.csv"), ["f_max_cores"] + scheme_keys, rows)
+    _write_csv(os.path.join(DATA_DIR, "exp1_attempts.csv"), list(attempts[0]), attempts)
     return rows
 
 
@@ -338,10 +329,10 @@ def run_exp2b_breakdown_and_multischeme_sim(cuc_lib: Dict):
     [Exp 2B & Exp 4A] 在 F_max = 3.4 cores 下：
       1) 测定中载共同基准 N=6（五方案全部存活）与高并发分水岭 N=8 的三维分项代价堆叠拆解 (`exp2b_breakdown_f34.csv`)；
       2) 将 N=8 下的五套方案全部送入独立微秒级 802.1Qbv + 10μs 连续物理伺服闭环仿真器运行 3.2s 物理时长，
-         对比三类异构设备与全车间瓶颈回路的真实物理位置跟踪误差容差占比 (`exp4_multischeme_sim_N8.csv`)。
+         对比三类异构设备与全车间瓶颈回路的仿真位置跟踪误差容差占比 (`exp4_multischeme_sim_N8.csv`)。
     """
     print("\n" + "=" * 86)
-    print("[Exp 2B & 4A] F_max=3.4 cores 三维分项代价拆解 (N=6, 8) 与五方案微秒级闭环物理实测对比 (N=8)")
+    print("[Exp 2B & 4A] F_max=3.4 cores 三维分项代价拆解 (N=6, 8) 与五方案微秒级闭环物理仿真对比 (N=8)")
     print("=" * 86)
     bd_rows: List[dict] = []
     res_n8_map: Dict[str, ScheduleResult] = {}
@@ -384,116 +375,107 @@ def run_exp2b_breakdown_and_multischeme_sim(cuc_lib: Dict):
         bd_rows,
     )
 
-    # 在 N=8, F_max=3.4 下运行全部五套方案的微秒级 802.1Qbv + 连续电机物理闭环实测 (3200 ms)
-    msim_rows: List[dict] = []
-    scheme_order = ["B1_Serial", "B2_NetComp", "B3_CommCtrl", "B4_NoKu", "Proposed_3D"]
-    for skey in scheme_order:
-        sched = res_n8_map[skey]
-        aod_admitted = 1 if sched.feasible else 0
-        if not sched.feasible and skey == "B1_Serial":
-            # 还原传统三步串行纯 TSN 零抖动排表在物理电机闭环中的真实超差行为
+    # 在 N=8, F_max=3.4 下运行全部五套方案的微秒级 802.1Qbv + 连续电机物理闭环仿真 (3200 ms)
+    from concurrent.futures import ProcessPoolExecutor
+
+    jobs = []
+    for key, sched in res_n8_map.items():
+        admitted = int(sched.feasible)
+        if not admitted and key == "B1_Serial":
             sched = _solve_b1_pure_tsn_schedule_for_sim(scen_n8_f34)
-        assert sched is not None and sched.feasible
+        if not sched or not sched.feasible:
+            raise RuntimeError(f"No schedule for {key}")
+        jobs.extend((scen_n8_f34, key, sched, admitted, seed) for seed in EXP4_SEEDS)
+    with ProcessPoolExecutor(max_workers=6) as pool:
+        raw = list(pool.map(_simulate_seed, jobs))
+    _write_csv(os.path.join(DATA_DIR, "exp4_multischeme_seeds_N8.csv"), list(raw[0]), raw)
+    summary = summarize_seeds(raw)
+    _write_csv(os.path.join(DATA_DIR, "exp4_multischeme_sim_N8.csv"), list(summary[0]), summary)
+    return bd_rows, summary
 
-        rep = ClosedLoopTSNSimulator(
-            scen=scen_n8_f34, sched=sched, sim_duration_ms=3200.0, dt_plant_ms=0.010,
-            enable_noise=True, enable_be_traffic=True, be_interarrival_ms=0.35,
-            guard_band_enabled=True, comp_jitter_low_ratio=0.55, seed=2026,
-        ).run()
 
-        by_cls: Dict[str, List[float]] = {"SERVO_FAST": [], "ROBOT_MED": [], "GUIDE_SLOW": []}
-        all_pcts: List[float] = []
-        for idx, m in enumerate(rep.loop_metrics):
-            pct = float(m.sigma3_empirical_um) / float(m.tol_3sigma_um) * 100.0
-            cls_id = scen_n8_f34.loops[idx].plant.class_id
-            by_cls[cls_id].append(pct)
-            all_pcts.append(pct)
+EXP4_SEEDS = tuple(range(2026, 2036))
 
-        row_ms = dict(
-            method=skey,
-            aod_admitted=aod_admitted,
-            max_tt_jitter_us=round(float(rep.max_tt_jitter_us), 5),
-            servo_mean_pct=round(float(np.mean(by_cls["SERVO_FAST"])), 2),
-            servo_max_pct=round(float(np.max(by_cls["SERVO_FAST"])), 2),
-            robot_mean_pct=round(float(np.mean(by_cls["ROBOT_MED"])), 2),
-            robot_max_pct=round(float(np.max(by_cls["ROBOT_MED"])), 2),
-            guide_mean_pct=round(float(np.mean(by_cls["GUIDE_SLOW"])), 2),
-            guide_max_pct=round(float(np.max(by_cls["GUIDE_SLOW"])), 2),
-            overall_mean_pct=round(float(np.mean(all_pcts)), 2),
-            overall_worst_pct=round(float(np.max(all_pcts)), 2),
-        )
-        msim_rows.append(row_ms)
-        print(f"  [Closed-Loop Sim N=8] {skey:12s} | TT抖动={row_ms['max_tt_jitter_us']:.4f}μs | "
-              f"SERVO={row_ms['servo_max_pct']:7.1f}% | ROBOT={row_ms['robot_max_pct']:5.1f}% | "
-              f"GUIDE={row_ms['guide_max_pct']:7.1f}% | 全网最差={row_ms['overall_worst_pct']:7.1f}%")
 
-    _write_csv(
-        os.path.join(DATA_DIR, "exp4_multischeme_sim_N8.csv"),
-        ["method", "aod_admitted", "max_tt_jitter_us",
-         "servo_mean_pct", "servo_max_pct", "robot_mean_pct", "robot_max_pct",
-         "guide_mean_pct", "guide_max_pct", "overall_mean_pct", "overall_worst_pct"],
-        msim_rows,
-    )
-    return bd_rows, msim_rows
+def _simulate_seed(job):
+    scen, method, sched, admitted, seed = job
+    rep = ClosedLoopTSNSimulator(
+        scen=scen, sched=sched, sim_duration_ms=3200.0, dt_plant_ms=0.010,
+        enable_noise=True, enable_be_traffic=True, be_interarrival_ms=0.35,
+        guard_band_enabled=True, comp_jitter_low_ratio=0.55, seed=seed,
+    ).run()
+    metrics = rep.loop_metrics
+    if len(metrics) != 8 or any(not m.completed_cycles for m in metrics):
+        raise ValueError("Incomplete simulation")
+    ratios = np.array([100*m.sigma3_empirical_um/m.tol_3sigma_um for m in metrics])
+    row = dict(method=method, aod_admitted=admitted, seed=seed, max_tt_jitter_us=rep.max_tt_jitter_us)
+    for label, cls in zip(("servo", "robot", "guide"), ("SERVO_FAST", "ROBOT_MED", "GUIDE_SLOW")):
+        group = ratios[[lp.plant.class_id == cls for lp in scen.loops]]
+        row[label+"_mean_pct"] = group.mean()
+        row[label+"_max_pct"] = group.max()
+    row.update(overall_mean_pct=ratios.mean(), overall_worst_pct=ratios.max())
+    row.update({f"L{i+1:02d}_pct": v for i, v in enumerate(ratios)})
+    print(method, seed, row["overall_worst_pct"], flush=True)
+    return row
+
+
+def summarize_seeds(rows):
+    summaries = []
+    for key in dict.fromkeys(r["method"] for r in rows):
+        group = [r for r in rows if r["method"] == key]
+        if (sorted(int(r["seed"]) for r in group) != list(EXP4_SEEDS)
+                or len(set(r["aod_admitted"] for r in group)) != 1):
+            raise ValueError(f"Incomplete or inconsistent seed group for {key}")
+        summary = dict(method=key, aod_admitted=group[0]["aod_admitted"], n_seeds=len(group))
+        for col in group[0]:
+            if col in ("method", "seed", "aod_admitted") or col.startswith("L"):
+                continue
+            values = np.array([r[col] for r in group], dtype=float)
+            if not np.isfinite(values).all():
+                raise ValueError(f"Nonfinite {key} {col}")
+            summary[col] = values.mean()
+            summary[col+"_sd"] = values.std(ddof=1)
+        summaries.append(summary)
+    return summaries
 
 
 def run_exp3_admm_vs_global(cuc_lib: Dict):
-    print("\n" + "=" * 86)
-    print("[Exp 3] 小规模场景 N ∈ {4, 6, 8} 双共识 ADMM vs 不分解集中式全局基准次优间隙与收敛轨迹")
-    print("=" * 86)
-    bench_rows = []
-    trace_rows = []
-    sol_n8_ref: ScheduleResult = None
-    scen_n8_ref: WorkshopScenario = None
-
-    for n in (4, 6, 8):
+    print("[Exp 3] 32段集中式参照与 ADMM，F_max=3.2，串行端到端计时")
+    bench_rows, trace_rows = [], []
+    for n in (4, 6, 8, 10, 12):
         scen = build_scenario(n_loops=n, f_max_cores=3.2, omega_tt=0.30)
-        r_glob = solve_centralized_global(scen, cuc_lib=cuc_lib, n_pwl_segs=8, time_limit_s=35.0)
-        r_admm = solve_consensus_admm(scen, cuc_lib=cuc_lib, mode="full", max_iters=12, eps_tau_ms=1e-3, cnc_time_limit_s=4.5)
-        assert r_glob.feasible and r_admm.feasible
-        gap_pct = (r_admm.obj_total - r_glob.obj_total) / r_glob.obj_total * 100.0
-        last_res_us = r_admm.admm_history[-1]["res_tau_ms"] * 1000.0 if r_admm.admm_history else 0.0
-
-        bench_rows.append(dict(
-            n_loops=n,
-            obj_global=round(float(r_glob.obj_total), 5),
-            time_global_s=round(float(r_glob.solve_time_s), 3),
-            obj_admm=round(float(r_admm.obj_total), 5),
-            time_admm_s=round(float(r_admm.solve_time_s), 3),
-            gap_pct=round(float(gap_pct), 3),
-            admm_iters=len(r_admm.admm_history),
-            final_res_tau_us=round(float(last_res_us), 2),
-        ))
-        print(f"  N={n} | Global={r_glob.obj_total:.4f} ({r_glob.solve_time_s:.2f}s) | "
-              f"ADMM={r_admm.obj_total:.4f} ({r_admm.solve_time_s:.2f}s, {len(r_admm.admm_history)} iters, "
-              f"res={last_res_us:.1f}μs) | gap={gap_pct:+.2f}%")
-
-        for h in r_admm.admm_history:
-            if h.get("feasible"):
-                trace_rows.append(dict(
-                    case_tag=f"N={n} (F_max=3.2)",
-                    iter=h["iter"],
-                    cand_obj=round(h["cand_obj"], 5),
-                    incumbent_obj=round(h["incumbent_obj"], 5),
-                    global_ref_obj=round(float(r_glob.obj_total), 5),
-                    res_tau_ms=round(h["res_tau_ms"], 5),
-                    res_b_mismatch=h["res_b_mismatch"],
-                ))
+        ref = solve_centralized_global(scen, cuc_lib=cuc_lib, n_pwl_segs=32, time_limit_s=60.0)
+        print(n, ref.note, ref.obj_total, ref.solve_time_s)
+        it_cap = 15 if n >= 10 else 12
+        t_cnc_cap = 9.0 if n >= 10 else 4.5
+        sol = solve_consensus_admm(scen, cuc_lib=cuc_lib, mode="full", max_iters=it_cap,
+                                   eps_tau_ms=1e-3, cnc_time_limit_s=t_cnc_cap)
+        hist = sol.admm_history
+        last = hist[-1] if hist and hist[-1]["feasible"] else None
+        converged = len(hist) >= 2 and all(h["feasible"] and h["res_tau_ms"] <= 1e-3
+                                          and h["res_b_mismatch"] == 0 for h in hist[-2:])
+        gap = 100*(sol.obj_total-ref.obj_total)/ref.obj_total if ref.feasible and sol.feasible else ""
+        row = dict(n_loops=n, n_pwl_segs=32, obj_global=ref.obj_total if ref.feasible else "",
+                   time_global_s=ref.solve_time_s, obj_admm=sol.obj_total if sol.feasible else "",
+                   time_admm_s=sol.solve_time_s, gap_pct=gap, admm_iters=len(hist),
+                   final_res_tau_us=1000*last["res_tau_ms"] if last else "",
+                   final_res_b=last["res_b_mismatch"] if last else "", converged=int(converged),
+                   ref_status=ref.note, admm_status=sol.note)
+        print(row)
+        bench_rows.append(row)
+        for h in hist:
+            trace_rows.append(dict(case_tag=f"N={n} (F_max=3.2)", iter=h["iter"],
+                                   feasible=int(h["feasible"]), status=h.get("status", ""),
+                                   cand_obj=h.get("cand_obj", ""), incumbent_obj=h.get("incumbent_obj", ""),
+                                   global_ref_obj=row["obj_global"], res_tau_ms=h.get("res_tau_ms", ""),
+                                   res_b_mismatch=h.get("res_b_mismatch", "")))
         if n == 8:
-            sol_n8_ref = r_admm
-            scen_n8_ref = scen
-
-    _write_csv(
-        os.path.join(DATA_DIR, "exp3_admm_vs_global.csv"),
-        ["n_loops", "obj_global", "time_global_s", "obj_admm", "time_admm_s", "gap_pct", "admm_iters", "final_res_tau_us"],
-        bench_rows,
-    )
-    _write_csv(
-        os.path.join(DATA_DIR, "exp3_admm_trace.csv"),
-        ["case_tag", "iter", "cand_obj", "incumbent_obj", "global_ref_obj", "res_tau_ms", "res_b_mismatch"],
-        trace_rows,
-    )
-    return bench_rows, scen_n8_ref, sol_n8_ref
+            if not sol.feasible:
+                raise RuntimeError(sol.note)
+            scen8, sol8 = scen, sol
+    _write_csv(os.path.join(DATA_DIR, "exp3_admm_vs_global.csv"), list(bench_rows[0]), bench_rows)
+    _write_csv(os.path.join(DATA_DIR, "exp3_admm_trace.csv"), list(trace_rows[0]), trace_rows)
+    return bench_rows, scen8, sol8
 
 
 def run_exp4_closed_loop_simulation(scen8: WorkshopScenario, sol8: ScheduleResult):
@@ -621,7 +603,7 @@ def run_exp4_closed_loop_simulation(scen8: WorkshopScenario, sol8: ScheduleResul
     ).run()
     rep_wf_nogb = ClosedLoopTSNSimulator(
         scen=scen8, sched=sol8, sim_duration_ms=45.0, dt_plant_ms=0.010,
-        enable_noise=True, enable_be_traffic=True, be_interarrival_ms=0.25,
+        enable_noise=True, enable_be_traffic=True, be_interarrival_ms=0.30,
         guard_band_enabled=False, init_states=init_pert, seed=77,
     ).run()
 
@@ -637,8 +619,8 @@ def run_exp4_closed_loop_simulation(scen8: WorkshopScenario, sol8: ScheduleResul
         dict(
             t_ms=round(float(t_grid[k]), 3),
             pos_proposed_um=round(float(y_ok[k]), 4),
-            pos_fixed_half_budget_um=round(float(np.clip(y_mm[k], -120.0, 120.0)), 4),
-            pos_no_guard_band_um=round(float(np.clip(y_ng[k], -120.0, 120.0)), 4),
+            pos_fixed_half_budget_um=round(float(y_mm[k]), 4),
+            pos_no_guard_band_um=round(float(y_ng[k]), 4),
         )
         for k in range(len(t_grid))
     ]
@@ -651,9 +633,29 @@ def run_exp4_closed_loop_simulation(scen8: WorkshopScenario, sol8: ScheduleResul
         scen8, sol8.T_ms, sol8.o_up1_ms, sol8.o_dn1_ms,
         sol8.gcl_by_link, os.path.join(OUT_DIR, "tsnkit_export"), prefix="N8_admm",
     )
-    print(f"  闭环实测数据与波形采样已落盘: TT总发包={rep_main.total_tt_packets_delivered:,}, "
+    print(f"  闭环仿真数据与波形采样已落盘: TT总发包={rep_main.total_tt_packets_delivered:,}, "
           f"BE保护带拦截={rep_main.total_guard_band_blocks:,}, 最大TT抖动={rep_main.max_tt_jitter_us:.4f} μs")
     return rep_main
+
+
+def write_manifest(sim_summary, runtime=None, cached=False):
+    """从磁盘汇总，分项运行不虚构单次全程耗时。"""
+    data = Path(DATA_DIR)
+    manifest = dict(
+        generated_at=time.strftime("%Y-%m-%d %H:%M:%S"),
+        total_runtime_s=runtime, reused_exp1_exp3=cached,
+        python=platform.python_version(), platform=platform.platform(),
+        packages={k: version(k) for k in ("numpy", "scipy", "cvxpy", "clarabel", "matplotlib")},
+        exp1_capacity=_read_csv(data/"exp1_capacity_vs_fmax.csv"),
+        exp2b_breakdown_f34=_read_csv(data/"exp2b_breakdown_f34.csv"),
+        exp3_global_gap=_read_csv(data/"exp3_admm_vs_global.csv"),
+        exp4_seeds=EXP4_SEEDS, sd_ddof=1,
+        exp4_multischeme_sim_N8=_read_csv(data/"exp4_multischeme_sim_N8.csv"),
+        exp4_sim_summary=sim_summary,
+        csv_sha256={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(data.glob("*.csv"))},
+    )
+    (data/"summary_manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2),
+                                              encoding="utf-8")
 
 
 def main():
@@ -676,6 +678,9 @@ def main():
     if skip_cached and os.path.exists(exp3_path):
         print("[Skip-Cached] 直接复用已落盘的 exp3_admm_vs_global.csv，单独求解 N=8 (F_max=3.2) 驱动 Exp4B")
         bench_rows = _read_csv(exp3_path)
+        if ([int(r["n_loops"]) for r in bench_rows] != [4,6,8,10,12]
+                or any(r.get("n_pwl_segs") != "32" for r in bench_rows)):
+            raise ValueError("Stale Exp 3 cache. Re-run without --skip-cached-exp1-exp3.")
         scen8 = build_scenario(n_loops=8, f_max_cores=3.2, omega_tt=0.30)
         sol8 = solve_consensus_admm(scen8, cuc_lib=cuc_lib, mode="full", max_iters=12, eps_tau_ms=1e-3, cnc_time_limit_s=4.5)
     else:
@@ -683,24 +688,14 @@ def main():
 
     rep_sim = run_exp4_closed_loop_simulation(scen8, sol8)
 
-    manifest = dict(
-        generated_at=time.strftime("%Y-%m-%d %H:%M:%S"),
-        total_runtime_s=round(time.perf_counter() - t_all, 2),
-        exp1_capacity=cap_rows,
-        exp2b_breakdown_f34=bd_rows,
-        exp4_multischeme_sim_N8=msim_rows,
-        exp3_global_gap=bench_rows,
-        exp4_sim_summary=dict(
-            sim_duration_ms=rep_sim.sim_duration_ms,
-            total_tt_packets=rep_sim.total_tt_packets_delivered,
-            total_be_packets=rep_sim.total_be_packets_delivered,
-            total_guard_band_blocks=rep_sim.total_guard_band_blocks,
-            max_tt_jitter_us=rep_sim.max_tt_jitter_us,
-            all_aod_satisfied=rep_sim.all_aod_satisfied,
-        ),
-    )
-    with open(os.path.join(DATA_DIR, "summary_manifest.json"), "w", encoding="utf-8") as f:
-        json.dump(manifest, f, ensure_ascii=False, indent=2)
+    write_manifest(dict(
+        sim_duration_ms=rep_sim.sim_duration_ms,
+        total_tt_packets=rep_sim.total_tt_packets_delivered,
+        total_be_packets=rep_sim.total_be_packets_delivered,
+        total_guard_band_blocks=rep_sim.total_guard_band_blocks,
+        max_tt_jitter_us=rep_sim.max_tt_jitter_us,
+        all_aod_satisfied=rep_sim.all_aod_satisfied,
+    ), time.perf_counter()-t_all, skip_cached)
 
     from .plot_figures import render_all_figures
     fig_paths = render_all_figures(DATA_DIR, OUT_DIR)

@@ -1,0 +1,111 @@
+
+======================================================================================
+[Exp 1] 扫描边缘算力池容量 F_max ∈ {1.6, 2.2, 2.8, 3.4} cores 测定五方案最大可准入回路数 N_max
+======================================================================================
+B1_Serial 1.6 2 True 
+B1_Serial 1.6 3 True 
+B1_Serial 1.6 4 False infeasible
+B1_Serial 1.6 5 False infeasible
+B2_NetComp 1.6 2 True 
+B2_NetComp 1.6 3 True 
+B2_NetComp 1.6 4 False infeasible
+B2_NetComp 1.6 5 False infeasible
+B3_CommCtrl 1.6 2 True 
+B3_CommCtrl 1.6 3 True 
+B3_CommCtrl 1.6 4 True 
+B3_CommCtrl 1.6 5 True 
+B3_CommCtrl 1.6 6 True 
+B3_CommCtrl 1.6 7 True 
+B3_CommCtrl 1.6 8 False Loop 0 infeasible under equal CPU f=0.200 (min tau=1.020)
+B3_CommCtrl 1.6 9 False Loop 0 infeasible under equal CPU f=0.178 (min tau=1.133)
+B4_NoKu 1.6 2 True warm=nominal
+B4_NoKu 1.6 3 True warm=nominal
+B4_NoKu 1.6 4 True warm=nominal
+B4_NoKu 1.6 5 True warm=max_cap
+B4_NoKu 1.6 6 False CNC MISOCP infeasible
+B4_NoKu 1.6 7 False CPU lower bound 1.759561
+Proposed_3D 1.6 2 True warm=nominal
+Proposed_3D 1.6 3 True warm=nominal
+Proposed_3D 1.6 4 True warm=nominal
+Proposed_3D 1.6 5 True warm=nominal
+Proposed_3D 1.6 6 True warm=nominal
+Proposed_3D 1.6 7 True warm=nominal
+Proposed_3D 1.6 8 True warm=nominal
+Proposed_3D 1.6 9 True warm=nominal
+Proposed_3D 1.6 10 False CPU lower bound 1.690111
+Proposed_3D 1.6 11 False CPU lower bound 1.842424
+  F_max=1.6 cores => N_max: B1= 3 | B2= 3 | B3= 7 | B4(Ku=0)= 5 | 本文三维= 9
+B1_Serial 2.2 3 True 
+B1_Serial 2.2 4 True 
+B1_Serial 2.2 5 False infeasible
+B1_Serial 2.2 6 False infeasible
+B2_NetComp 2.2 3 True 
+B2_NetComp 2.2 4 True 
+B2_NetComp 2.2 5 True 
+B2_NetComp 2.2 6 False infeasible
+B2_NetComp 2.2 7 False infeasible
+B3_CommCtrl 2.2 7 True 
+B3_CommCtrl 2.2 8 True 
+B3_CommCtrl 2.2 9 True 
+B3_CommCtrl 2.2 10 True 
+B3_CommCtrl 2.2 11 False Loop 0 infeasible under equal CPU f=0.200 (min tau=1.020)
+B3_CommCtrl 2.2 12 False Loop 0 infeasible under equal CPU f=0.183 (min tau=1.102)
+B4_NoKu 2.2 5 True warm=nominal
+B4_NoKu 2.2 6 True warm=nominal
+B4_NoKu 2.2 7 False CNC MISOCP infeasible
+B4_NoKu 2.2 8 False CNC MISOCP infeasible
+Proposed_3D 2.2 9 True warm=nominal
+Proposed_3D 2.2 10 True warm=nominal
+Proposed_3D 2.2 11 True warm=nominal
+D:\毕业论文\.venv\Lib\site-packages\cvxpy\problems\problem.py:1407: UserWarning: Solution may be inaccurate. Try another solver, adjusting the solver settings, or solve with verbose=True for more information.
+  warnings.warn(
+Proposed_3D 2.2 12 True warm=nominal
+Proposed_3D 2.2 13 False CNC MISOCP infeasible
+Proposed_3D 2.2 14 False CPU lower bound 2.337782
+  F_max=2.2 cores => N_max: B1= 4 | B2= 5 | B3=10 | B4(Ku=0)= 6 | 本文三维=12
+B1_Serial 2.8 4 True 
+B1_Serial 2.8 5 True 
+B1_Serial 2.8 6 False infeasible
+B1_Serial 2.8 7 False infeasible
+B2_NetComp 2.8 5 True 
+B2_NetComp 2.8 6 True 
+B2_NetComp 2.8 7 False infeasible
+B2_NetComp 2.8 8 False infeasible
+B3_CommCtrl 2.8 10 True 
+B3_CommCtrl 2.8 11 True 
+B3_CommCtrl 2.8 12 True 
+B3_CommCtrl 2.8 13 False Loop 3 infeasible under equal CPU f=0.215 (min tau=0.994)
+B3_CommCtrl 2.8 14 False Loop 0 infeasible under equal CPU f=0.200 (min tau=1.020)
+B4_NoKu 2.8 6 True warm=nominal
+B4_NoKu 2.8 7 True warm=nominal
+B4_NoKu 2.8 8 False CNC MISOCP infeasible
+B4_NoKu 2.8 9 False CNC MISOCP infeasible
+Proposed_3D 2.8 12 True warm=nominal
+Proposed_3D 2.8 13 True warm=nominal
+Proposed_3D 2.8 14 True warm=nominal
+Proposed_3D 2.8 15 False CNC MISOCP infeasible
+Proposed_3D 2.8 16 False CNC MISOCP infeasible
+  F_max=2.8 cores => N_max: B1= 5 | B2= 6 | B3=12 | B4(Ku=0)= 7 | 本文三维=14
+B1_Serial 3.4 5 True 
+B1_Serial 3.4 6 True 
+B1_Serial 3.4 7 False infeasible
+B1_Serial 3.4 8 False infeasible
+B2_NetComp 3.4 6 True 
+B2_NetComp 3.4 7 True 
+B2_NetComp 3.4 8 True 
+B2_NetComp 3.4 9 False Solver 'SCIPY' failed. Try another solver, or solve with verbose=True for more information.
+B2_NetComp 3.4 10 False infeasible
+B3_CommCtrl 3.4 12 True 
+B3_CommCtrl 3.4 13 True 
+B3_CommCtrl 3.4 14 False Infeasible under fixed equal CPU
+B3_CommCtrl 3.4 15 False Infeasible under fixed equal CPU
+B4_NoKu 3.4 7 True warm=nominal
+B4_NoKu 3.4 8 True warm=nominal
+B4_NoKu 3.4 9 True warm=max_cap
+B4_NoKu 3.4 10 False CNC MISOCP infeasible
+B4_NoKu 3.4 11 False CNC MISOCP infeasible
+Proposed_3D 3.4 14 True warm=fixed_period
+Proposed_3D 3.4 15 True iters=0 best=iter1
+Proposed_3D 3.4 16 False CNC MISOCP infeasible
+Proposed_3D 3.4 17 False CNC MISOCP infeasible
+  F_max=3.4 cores => N_max: B1= 6 | B2= 8 | B3=13 | B4(Ku=0)= 9 | 本文三维=15

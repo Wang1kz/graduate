@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-研究点一 · 阶段 3B 自检脚本：验证双共识 ADMM 收敛性、超周期零冲突及与集中式基准的次优间隙
+研究点一 · 阶段 3B 自检脚本：验证双共识 ADMM 收敛性、超周期零冲突及与集中式基准的有符号差距
 ============================================================================================
 运行方式：
     d:\\毕业论文\\.venv\\Scripts\\python.exe -m scripts.point1.verify_stage3b
@@ -21,10 +21,10 @@ from .admm_solver import (
 
 def main():
     print("=" * 84)
-    print("研究点一 · 阶段 3B 自检：CUC–CNC 双共识 ADMM vs 集中式全局基准 & B1-B4 基线")
+    print("研究点一 · 阶段 3B 自检：CUC–CNC 双共识 ADMM vs 集中式近似基准 & B1-B4 基线")
     print("=" * 84)
 
-    # 1. 小规模基准场景 (N=8, F_max=3.2 cores) —— 对标集中式全局基准 (§6.5)
+    # 1. 小规模基准场景 (N=8, F_max=3.2 cores) —— 对标集中式近似基准 (§6.5)
     scen8 = build_scenario(n_loops=8, f_max_cores=3.2, omega_tt=0.30)
     cuc_lib = load_or_build_cuc_library(scen8)
 
@@ -50,13 +50,13 @@ def main():
               f"| τ*={sol_admm.tau_ms[i]:.3f} ms | 3σ={sol_admm.sigma3_um[i]:5.2f} / {lp.plant.tol_3sigma_um:.0f} μm "
               f"| K*={np.round(sol_admm.K_list[i].ravel(), 3)}")
 
-    sol_glob = solve_centralized_global(scen8, cuc_lib=cuc_lib, n_pwl_segs=6, time_limit_s=30.0)
+    sol_glob = solve_centralized_global(scen8, cuc_lib=cuc_lib, n_pwl_segs=32, time_limit_s=30.0)
     assert sol_glob.feasible, f"Centralized global failed: {sol_glob.note}"
     gap_pct = (sol_admm.obj_total - sol_glob.obj_total) / sol_glob.obj_total * 100.0
-    print(f"\n[3B-3] §6.5 集中式一体化全局基准对比 (N=8):")
-    print(f"  集中式全局基准: obj={sol_glob.obj_total:.4f} (耗时 {sol_glob.solve_time_s:.2f} s, T*={sol_glob.T_ms})")
+    print(f"\n[3B-3] §6.5 集中式一体化近似基准对比 (N=8):")
+    print(f"  集中式近似基准: obj={sol_glob.obj_total:.4f} (耗时 {sol_glob.solve_time_s:.2f} s, T*={sol_glob.T_ms})")
     print(f"  本文双共识ADMM: obj={sol_admm.obj_total:.4f} (耗时 {sol_admm.solve_time_s:.2f} s, T*={sol_admm.T_ms})")
-    print(f"  ==> 双共识 ADMM 相对次优间隙 = {gap_pct:+.2f}%")
+    print(f"  ==> 双共识 ADMM 相对有符号差距 = {gap_pct:+.4f}%")
 
     # 2. 中高负载压测场景 (N=11, F_max=2.8 cores) —— 对比全部 5 组方案可行性与目标值
     print("\n" + "=" * 84)
@@ -81,7 +81,7 @@ def main():
         else:
             print(f"  {title:24s} | 不可行 ❌ | 原因: {res.note} ({res.solve_time_s:.2f}s)")
 
-    assert gap_pct <= 1.5, f"Gap too large: {gap_pct:.2f}%"
+    assert 0 <= gap_pct <= 1.5, f"Gap too large: {gap_pct:.2f}%"
     assert results11["本文 三维协同(ADMM)"].feasible, "Proposed_3D_ADMM failed on N=11!"
     if results11["B3 通控两维(均分算力)"].feasible:
         assert results11["本文 三维协同(ADMM)"].obj_total < results11["B3 通控两维(均分算力)"].obj_total, (
