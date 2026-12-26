@@ -106,12 +106,42 @@ def audit_latex_project(tex_path: Path, bib_path: Path) -> dict:
     if uncited_bib:
         warnings.append(f"Uncited BibTeX entries in references.bib: {uncited_bib}")
 
-    # 8. Graphics files check
+    # 8. Graphics files check (supports \graphicspath{{./}{figures/}{papers/point1_ieee/figures/}})
     gfx_paths = re.findall(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}", clean)
     for gp in gfx_paths:
-        full_gp = tex_path.parent / gp
-        if not full_gp.exists():
+        candidates = [tex_path.parent / gp, tex_path.parent / "figures" / gp]
+        if not any(c.exists() for c in candidates):
             errors.append(f"Missing included figure file: {gp}")
+
+    # 8b. Abstract word-count check (IEEE Transactions portal limit <= 250 words)
+    abs_m = re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", clean, flags=re.S)
+    abs_words = 0
+    if abs_m:
+        abs_txt = re.sub(r"\$[^$]+\$", "MATH", abs_m.group(1))
+        abs_txt = re.sub(r"\\[a-zA-Z]+\*?", " ", abs_txt)
+        abs_words = len(abs_txt.split())
+        if abs_words > 250:
+            errors.append(f"Abstract exceeds 250-word IEEE portal limit: {abs_words} words")
+
+    # 8c. Table physical width check (table <= 3.50 in, table* <= 7.16 in)
+    for m_tab in re.finditer(r"\\begin\{(table\*?)\}(.*?)\\end\{\1\}", clean, flags=re.S):
+        kind, blk = m_tab.group(1), m_tab.group(2)
+        tsep_m = re.search(r"\\setlength\{\\tabcolsep\}\{([0-9.]+)pt\}", blk)
+        tsep_pt = float(tsep_m.group(1)) if tsep_m else 6.0
+        spec_m = re.search(r"\\begin\{tabular\}\{([^\n]+)\}", blk)
+        if spec_m:
+            spec = spec_m.group(1)
+            p_widths = [float(x) for x in re.findall(r"p\{([0-9.]+)in\}", spec)]
+            if not p_widths:
+                warnings.append(f"{kind} uses unwrapped column spec '{spec}' without explicit p{{...in}} bounds")
+            else:
+                n_cols = len(p_widths)
+                outer_trim = spec.count("@{}")
+                n_seps = max(0, 2 * n_cols - outer_trim)
+                total_in = sum(p_widths) + (n_seps * tsep_pt) / 72.27
+                max_in = 7.16 if kind == "table*" else 3.50
+                if total_in > max_in + 1e-3:
+                    errors.append(f"{kind} width {total_in:.2f} in exceeds IEEE limit {max_in:.2f} in")
 
     # 9. Calibrated rendered-character IEEEtran 10pt double-column page-count estimator
     body = clean.split(r"\begin{document}", 1)[-1].split(r"\end{document}", 1)[0]
@@ -171,6 +201,7 @@ def audit_latex_project(tex_path: Path, bib_path: Path) -> dict:
         "n_refs_resolved": len(refs),
         "n_citations_resolved": len(cited_keys),
         "n_bib_entries": len(bib_keys),
+        "abstract_words": abs_words,
         "page_breakdown": {
             "title_header_overhead_p": round(title_abs_overhead_pages, 2),
             "prose_body_p": round(prose_pages, 2),
@@ -193,6 +224,7 @@ def main() -> int:
     print(f"Figures / Tables / Alg      : {report['n_figures']} / {report['n_tables']} / {report['n_algorithms']}")
     print(f"Labels / Resolved Refs      : {report['n_labels']} / {report['n_refs_resolved']}")
     print(f"Citations / BibTeX Entries  : {report['n_citations_resolved']} / {report['n_bib_entries']}")
+    print(f"Abstract Word Count         : {report['abstract_words']} words (IEEE limit <= 250)")
     print("Page Budget Breakdown (IEEEtran 10pt double-column):")
     for k, v in report["page_breakdown"].items():
         print(f"  - {k:30s}: {v:.2f} pages")
