@@ -339,8 +339,8 @@ where $\Xi = (f, t^{\mathrm{c}}, a, o^{\mathrm{up}}, o^{\mathrm{dn}}, \tau, n)$ 
 Offline, the CUC tabulates $J_i^*(T_m, \vartheta)$ on a 41-point delay grid ($< 0.4\ \mathrm{s}$ total). Defining admissible delay interval $\mathcal{D}_{i,m} = [\tau_{i,\min}^{\mathrm{phys}},\, \vartheta_i^{\max}(T_m)]$ with $\tau_{i,\min}^{\mathrm{phys}} = \delta_{\mathrm{sen}} + D_i^{\mathrm{up}} + c_i / f^{\mathrm{core}} + \delta_{\mathrm{vm}} + D_i^{\mathrm{dn}}$, minimizing \eqref{eq:aug_lag} at iteration $\ell$ decouples into $N$ parallel 1D CUC updates:
 \begin{align}
 \label{eq:cuc_step}
-(\hat{b}_i^{(\ell)}, \vartheta_i^{(\ell)}) &= \arg\min_{m,\, \vartheta \in \mathcal{D}_{i,m}} \Bigg\{ w_{\mathrm{app}} \frac{J_i^*(T_m, \vartheta)}{\Gamma_i^{\mathrm{app}}} - \lambda_i^{(\ell-1)} \vartheta \nonumber \\[-3pt]
-&\quad + \frac{\rho}{2}\big(\tau_i^{(\ell-1)} - \vartheta\big)^2 - \mu_{i,m}^{(\ell-1)} + \frac{\rho_b}{2}\big\|b_i^{(\ell-1)} - e_m\big\|_2^2 \Bigg\}.
+(\hat{b}_i^{(\ell)}, \vartheta_i^{(\ell)}) &= \arg\min_{m,\, \vartheta \in \mathcal{D}_{i,m}} \Big\{ w_{\mathrm{app}} \frac{J_i^*(T_m, \vartheta)}{\Gamma_i^{\mathrm{app}}} - \lambda_i^{(\ell-1)} \vartheta \nonumber \\[-2pt]
+&\quad + \tfrac{\rho}{2}\big(\tau_i^{(\ell-1)} - \vartheta\big)^2 - \mu_{i,m}^{(\ell-1)} + \tfrac{\rho_b}{2}\big\|b_i^{(\ell-1)} - e_m\big\|_2^2 \Big\}.
 \end{align}
 On each tabulated segment $[\vartheta_g, \vartheta_{g+1}]$ with normalized slope $\tilde{s}_{i,m,g} = w_{\mathrm{app}} s_{i,m,g} / \Gamma_i^{\mathrm{app}}$, \eqref{eq:cuc_step} admits an exact closed-form parabolic vertex minimizer ($< 0.08\ \mathrm{ms}$/loop):
 \begin{equation}
@@ -519,9 +519,9 @@ Fig.~\ref{fig:admm_conv} and Table~\ref{tab:admm_vs_global} compare ADMM against
 \caption{Multi-Switch Topology Scalability Across $S \in \{5, 9, 13, 17\}$ Switches ($N=12$ Heterogeneous Loops, $F_{\max}=3.40\ \mathrm{cores}$, $\omega_{\mathrm{TT}}=30\%$) and $S=17$ Packet-Level Closed-Loop Audit}
 \label{tab:scalability}
 \renewcommand{\arraystretch}{1.15}
-\begin{tabular}{@{}>{\centering\arraybackslash}p{0.62in}>{\centering\arraybackslash}p{0.64in}>{\centering\arraybackslash}p{0.62in}>{\centering\arraybackslash}p{0.76in}>{\centering\arraybackslash}p{0.72in}>{\centering\arraybackslash}p{0.78in}>{\centering\arraybackslash}p{0.48in}>{\centering\arraybackslash}p{0.46in}>{\centering\arraybackslash}p{0.62in}>{\centering\arraybackslash}p{0.62in}@{}}
+\begin{tabular}{@{}>{\centering\arraybackslash}p{0.62in}>{\centering\arraybackslash}p{0.66in}>{\centering\arraybackslash}p{0.64in}>{\centering\arraybackslash}p{0.75in}>{\centering\arraybackslash}p{0.72in}>{\centering\arraybackslash}p{0.76in}>{\centering\arraybackslash}p{0.48in}>{\centering\arraybackslash}p{0.46in}>{\centering\arraybackslash}p{0.61in}>{\centering\arraybackslash}p{0.62in}@{}}
 \toprule
-\textbf{Switches $S$ ($|E|$)} & \textbf{RT Hops (Min/Avg/Max)} & \textbf{\texttt{B1}/\texttt{B2}/\texttt{B4} Feasible} & \multicolumn{2}{c}{\textbf{\texttt{B3\_CommCtrl} ($0.283\ \mathrm{core}$)}} & \multicolumn{5}{c}{\textbf{\texttt{Proposed\_3D} (CUC--CNC Dual-Consensus ADMM)}} \\
+\textbf{Switches $S$ ($|E|$)} & \textbf{RT Hops Min/Avg/Max} & \textbf{\texttt{B1}/\texttt{B2}/\texttt{B4} Feasible} & \multicolumn{2}{c}{\textbf{\texttt{B3\_CommCtrl} ($0.283\ \mathrm{core}$)}} & \multicolumn{5}{c}{\textbf{\texttt{Proposed\_3D} (CUC--CNC Dual-Consensus ADMM)}} \\
 \cmidrule(lr){4-5} \cmidrule(lr){6-10}
  &  &  & \textbf{$J$ ($J_{\mathrm{ctrl}}$)} & \textbf{Tol. / Time} & \textbf{$J$ ($J_{\mathrm{ctrl}}$)} & \textbf{Worst Tol.} & \textbf{Max TT} & \textbf{Iters ($r_\tau, r_b$)} & \textbf{Time (Cert.)} \\
 \midrule
@@ -566,15 +566,10 @@ Four verified physical and algorithmic boundaries delineate the scope of the pre
 \label{sec:conclusion}
 We presented an AoD static co-configuration framework unifying harmonic period selection, delay-compensating augmented state feedback, edge CPU rate quotas, and multi-hop IEEE 802.1Qbv GCLs. Downlink TAS gate de-jittering converts variable vPLC runtimes into a constant loop delay, enabling non-conservative dual-LMI SDP synthesis with certified decay matrices $P_i^* = (\Sigma_i^*)^{-1} \succ 0$, while IEEE 802.1Qcc-aligned CUC--CNC dual-consensus ADMM coordinates closed-form CUC lookups with two-stage HiGHS/Clarabel MISOCP solving without sharing internal domain models. Evaluations from 5 to 17 switches (18--66 links, 6--14 RT hops) verified $1.67\times$--$2.50\times$ higher loop capacity, $+0.0034\%$--$+0.1974\%$ centralized gaps at $N \le 8$, exclusive deep-hop survivability, zero TT jitter, and $85.10\% \pm 1.09\%$ continuous-time $3\sigma$ occupancy at $S=17$.
 
-\section*{Data Availability and Compliance Statements}
-All Dual-LMI SDP, two-stage HiGHS/Clarabel MISOCP, CUC--CNC dual-consensus ADMM, discrete-event IEEE 802.1Qbv TAS simulator, and CSV/plotting scripts reproducing Figs.~\ref{fig:arch_timing}--\ref{fig:alloc_gcl} and Tables~\ref{tab:plants}--\ref{tab:scalability} are self-contained in Python~3.13 without proprietary dependencies and will be archived in a public open-source repository with a persistent DOI upon publication (and included as review reproducibility artifacts). This numerical and simulation study involves no human subjects, animal experiments, or personally identifiable network traces. The authors declare no competing financial interests.
+\section*{Data Availability and Compliance}
+All Python~3.13 solver, discrete-event 802.1Qbv simulator, and plotting scripts and CSV datasets reproducing Figs.~\ref{fig:arch_timing}--\ref{fig:alloc_gcl} and Tables~\ref{tab:plants}--\ref{tab:scalability} use open-source HiGHS/Clarabel solvers and will be publicly archived with a persistent DOI upon publication (and provided for peer review). This simulation study involves no human/animal subjects or personal data; the authors declare no competing interests.
 
-\IEEEtriggeratref{14}
 \bibliographystyle{IEEEtran}
-\IfFileExists{papers/point1_ieee/references.bib}{%
-  \bibliography{papers/point1_ieee/references}%
-}{%
-  \bibliography{references}%
-}
+\bibliography{references}
 
 \end{document}
