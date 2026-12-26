@@ -1,0 +1,66 @@
+================================================================================================
+Point 1 IEEE Journal Extension · Exp 5 Multi-Switch Topology Scalability (S in {5, 9, 13, 17})
+================================================================================================
+Timestamp        : 2026-12-27T01:34:22+08:00
+Platform         : macOS-26.0-arm64-arm-64bit-Mach-O | Python 3.13.12
+Package          : numpy == 2.5.5
+Package          : scipy == 1.18.1
+Package          : cvxpy == 1.9.4
+Package          : clarabel == 0.11.1
+Package          : highspy == 1.16.1
+Fixed Workload   : N = 12 heterogeneous loops (4 SERVO_FAST + 4 ROBOT_MED + 4 GUIDE_SLOW), F_max = 3.40 cores, omega_TT = 30%
+------------------------------------------------------------------------------------------------
+
+[Topology S= 5 switches | Z=1 zones | |E|=18 directed links] RT hops min/mean/max = 6/8.00/10 (SERVO=[6, 8, 6, 8], ROBOT=[8, 8, 10, 6], GUIDE=[8, 10, 8, 10])
+  B1_Serial    | FEASIBLE=0 | time=0.207s | reason: infeasible
+  B2_NetComp   | FEASIBLE=0 | time=0.490s | reason: infeasible
+  B3_CommCtrl  | FEASIBLE=1 | J=5.58673 (J_ctrl=4.88400) | worst_tol=84.08% | CPU=3.400/3.40 | max_TT=14.46% (SW4->SW5) | T(1/2/4)=(4,8,0) | iters= res_tau=us res_b= | cert=1 | time=5.309s | 
+  B4_NoKu      | FEASIBLE=0 | time=6.117s | reason: No certified schedule within search budget
+  Proposed_3D  | FEASIBLE=1 | J=4.02786 (J_ctrl=3.28353) | worst_tol=70.47% | CPU=3.397/3.40 | max_TT=16.46% (SW5->SW4) | T(1/2/4)=(6,6,0) | iters=20 res_tau=0.0us res_b=0 | cert=1 | time=58.048s | iters=20 best=iter20
+
+[Topology S= 9 switches | Z=2 zones | |E|=34 directed links] RT hops min/mean/max = 6/9.00/12 (SERVO=[6, 8, 10, 12], ROBOT=[6, 8, 10, 12], GUIDE=[6, 8, 10, 12])
+  B1_Serial    | FEASIBLE=0 | time=0.216s | reason: infeasible
+  B2_NetComp   | FEASIBLE=0 | time=0.513s | reason: infeasible
+  B3_CommCtrl  | FEASIBLE=1 | J=5.49739 (J_ctrl=4.73900) | worst_tol=83.26% | CPU=3.400/3.40 | max_TT=14.46% (SW_Z1_AGG->SW_CORE) | T(1/2/4)=(4,8,0) | iters= res_tau=us res_b= | cert=1 | time=12.298s | 
+  B4_NoKu      | FEASIBLE=0 | time=3.344s | reason: No certified schedule within search budget
+  Proposed_3D  | FEASIBLE=1 | J=5.04023 (J_ctrl=4.28184) | worst_tol=82.93% | CPU=3.400/3.40 | max_TT=14.46% (SW_Z1_AGG->SW_CORE) | T(1/2/4)=(4,8,0) | iters=17 res_tau=0.0us res_b=0 | cert=1 | time=82.987s | iters=17 best=iter17
+
+[Topology S=13 switches | Z=3 zones | |E|=50 directed links] RT hops min/mean/max = 6/9.50/14 (SERVO=[6, 8, 10, 14], ROBOT=[6, 8, 10, 14], GUIDE=[6, 8, 10, 14])
+  B1_Serial    | FEASIBLE=0 | time=0.238s | reason: infeasible
+  B2_NetComp   | FEASIBLE=0 | time=0.513s | reason: infeasible
+  B3_CommCtrl  | FEASIBLE=0 | time=1.184s | reason: Infeasible under fixed equal CPU
+  B4_NoKu      | FEASIBLE=0 | time=3.510s | reason: No certified schedule within search budget
+  Proposed_3D  | FEASIBLE=1 | J=5.32180 (J_ctrl=4.54245) | worst_tol=83.80% | CPU=3.358/3.40 | max_TT=14.46% (SW_Z1_AGG->SW_CORE) | T(1/2/4)=(4,8,0) | iters=22 res_tau=0.2529us res_b=0 | cert=1 | time=75.036s | iters=22 best=iter22
+
+[Topology S=17 switches | Z=4 zones | |E|=66 directed links] RT hops min/mean/max = 6/10.50/14 (SERVO=[6, 10, 12, 14], ROBOT=[6, 10, 12, 14], GUIDE=[6, 10, 12, 14])
+  B1_Serial    | FEASIBLE=0 | time=0.254s | reason: infeasible
+  B2_NetComp   | FEASIBLE=0 | time=0.566s | reason: infeasible
+  B3_CommCtrl  | FEASIBLE=0 | time=2.057s | reason: Infeasible under fixed equal CPU
+  B4_NoKu      | FEASIBLE=0 | time=3.864s | reason: No certified schedule within search budget
+  Proposed_3D  | FEASIBLE=1 | J=5.05520 (J_ctrl=4.20343) | worst_tol=84.44% | CPU=3.400/3.40 | max_TT=15.46% (SW_CORE->SW_Z1_AGG) | T(1/2/4)=(5,7,0) | iters=15 res_tau=0.704us res_b=0 | cert=1 | time=81.594s | iters=15 best=iter15
+
+================================================================================================
+[S=17 Closed-Loop Verification] 66 directed links, 10 independent seeds (2026..2035), 3200 ms duration, dt=10 us, 500-1500 B BE traffic on all links
+================================================================================================
+  seed=2026 | AoD_ok=1 | TT_pkts=278366 BE_pkts=604793 GB_blocks=110230 | max_jitter=4.547474e-10 us | worst_3sigma_tol=83.77% (mean=57.02%)
+  seed=2027 | AoD_ok=1 | TT_pkts=278366 BE_pkts=603212 GB_blocks=109633 | max_jitter=4.547474e-10 us | worst_3sigma_tol=83.78% (mean=57.49%)
+  seed=2028 | AoD_ok=1 | TT_pkts=278366 BE_pkts=603381 GB_blocks=108201 | max_jitter=4.547474e-10 us | worst_3sigma_tol=84.61% (mean=56.99%)
+  seed=2029 | AoD_ok=1 | TT_pkts=278366 BE_pkts=603196 GB_blocks=109748 | max_jitter=4.547474e-10 us | worst_3sigma_tol=86.97% (mean=57.20%)
+  seed=2030 | AoD_ok=1 | TT_pkts=278366 BE_pkts=602326 GB_blocks=109168 | max_jitter=4.547474e-10 us | worst_3sigma_tol=86.35% (mean=57.53%)
+  seed=2031 | AoD_ok=1 | TT_pkts=278366 BE_pkts=601847 GB_blocks=109333 | max_jitter=4.547474e-10 us | worst_3sigma_tol=84.77% (mean=57.27%)
+  seed=2032 | AoD_ok=1 | TT_pkts=278366 BE_pkts=603197 GB_blocks=109330 | max_jitter=4.547474e-10 us | worst_3sigma_tol=84.19% (mean=57.19%)
+  seed=2033 | AoD_ok=1 | TT_pkts=278366 BE_pkts=603782 GB_blocks=109581 | max_jitter=4.547474e-10 us | worst_3sigma_tol=85.82% (mean=57.38%)
+  seed=2034 | AoD_ok=1 | TT_pkts=278366 BE_pkts=603750 GB_blocks=109229 | max_jitter=4.547474e-10 us | worst_3sigma_tol=85.03% (mean=57.28%)
+  seed=2035 | AoD_ok=1 | TT_pkts=278366 BE_pkts=604158 GB_blocks=109891 | max_jitter=4.547474e-10 us | worst_3sigma_tol=85.76% (mean=57.43%)
+------------------------------------------------------------------------------------------------
+[S=17 10-Seed Summary (mean +/- sample SD, ddof=1)] AoD_pass=1 (10/10 seeds) | max_TT_jitter = 0.000e+00 +/- 0.000e+00 us | overall_worst_tol = 85.10% +/- 1.09% | overall_mean_tol = 57.28% +/- 0.18% | SERVO_max = 78.21% +/- 0.99% | ROBOT_max = 85.10% +/- 1.09% | GUIDE_max = 33.17% +/- 0.64%
+
+[Artifact SHA-256 Checksums]
+  papers/point1_ieee/data/exp5_topology_scalability.csv : add361caefe7710e6f001dd2eedc25ca5ba4993c13e57708ce6d6012a6556103
+  papers/point1_ieee/data/exp5_admm_trace.csv : 0e88f49dd7d609ba6d25422ed27aaac0cbdcd8a934068107a525978c7ed15749
+  papers/point1_ieee/data/exp5_S17_certificates.csv : b0fe0975df4fd0fbc6f8810d175115f802683e55a637aad055812c2f4f8d9946
+  papers/point1_ieee/data/exp5_closed_loop_S17_seeds.csv : 5b58be23f7decef9dba312e997358f2a89356c5751ace8264660ef98d65ed9f2
+  papers/point1_ieee/data/exp5_closed_loop_S17_summary.csv : 2d545a4ccd27840b941f9d08ea0517387fce6abfaa338bd48656259c4c8f77d9
+
+Total Exp 5 wall-clock runtime: 365.45 s
+================================================================================================
