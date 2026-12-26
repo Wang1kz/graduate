@@ -1,0 +1,18 @@
+Generated at : 2026-12-27T02:03:05+08:00
+Platform     : macOS-26.0-arm64-arm-64bit-Mach-O | Python 3.13.12
+Input CSV dir: figures/point1/data (read-only)
+Output dir   : papers/point1_ieee/figures
+
+papers/point1_ieee/figures/fig1_timing_and_admm.png | bytes=577339 | sha256=b0f7bf4d2093519b216adcd69fa47f4eccf052193b6f6db7305283028d7ea837
+papers/point1_ieee/figures/fig1_timing_and_admm.pdf | bytes=102777 | sha256=e8e29351a19ec9bfbb67d339294082183934a6cf9cf2c27475aa425f65b0bfc4
+papers/point1_ieee/figures/fig1_timing_and_admm.svg | bytes=308839 | sha256=259149dc6b0877b34cded889e4cb5328997307623852fa14a755f60d8d9f236f
+papers/point1_ieee/figures/fig2_capacity_and_cost.png | bytes=367736 | sha256=75ba00d43375866333b876dbce921bcdaecf27c8c819f9ab4ac0e9f2d0b0d516
+papers/point1_ieee/figures/fig2_capacity_and_cost.pdf | bytes=79549 | sha256=f335326348b46518bbb9305e134ff85d577f40844c6710839af14e07a9ef5321
+papers/point1_ieee/figures/fig3_cost_breakdown_and_margin.png | bytes=375157 | sha256=260aeefb06d3eba35dec3008dff427aa52878c2323f1395071af3b0a58e8da09
+papers/point1_ieee/figures/fig3_cost_breakdown_and_margin.pdf | bytes=100200 | sha256=fe26e7380359b1208cdb3c5bd53a39fa43a2b52c1b58ab9dde450edde5362e60
+papers/point1_ieee/figures/fig4_closed_loop_aod.png | bytes=426502 | sha256=fc01cffd26b821a4bfbb5bb7c16f8f97c8d49128d816a990b40bb1cb2034de3e
+papers/point1_ieee/figures/fig4_closed_loop_aod.pdf | bytes=99157 | sha256=18716b0e10f73a7ec830305780f6139004a8dab23656fcbc70d5e586f5aa3351
+papers/point1_ieee/figures/fig5_admm_convergence_and_gap.png | bytes=315754 | sha256=6c062cc80efab5133238984e0e8df28b604e345f397e3bee1ffa5f25754bb4b8
+papers/point1_ieee/figures/fig5_admm_convergence_and_gap.pdf | bytes=64477 | sha256=44c98541dc13f630b933dea2d2458c0728f59978b1172b7604b8ec27cc55eab9
+papers/point1_ieee/figures/fig6_resource_and_gcl.png | bytes=405024 | sha256=03369abd2c4b2ffc34a63d606da2305582bb400f0a45bb69ac179b37a90e9439
+papers/point1_ieee/figures/fig6_resource_and_gcl.pdf | bytes=99493 | sha256=d5219748e1bbfc2e0b15ed3ff80bed1863e4c088bdec9450b431d803243b0a02

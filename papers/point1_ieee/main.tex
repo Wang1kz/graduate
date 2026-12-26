@@ -1,0 +1,541 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{url}
+\usepackage{xcolor}
+
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{remark}{Remark}
+
+\hyphenation{net-works semi-conduc-tor time-sen-si-tive deter-min-is-tic co-con-fig-u-ra-tion}
+
+\begin{document}
+
+\title{Application-Oriented Deterministic Co-Configuration of Control, Edge Computing, and Multi-Hop IEEE 802.1Qbv TSN via Dual-Consensus ADMM}
+
+\author{Yikai~Wang,~\IEEEmembership{Student~Member,~IEEE}%
+\thanks{Manuscript prepared for IEEE Transactions submission. The author is with the School of Information and Communication Engineering, Beijing University of Posts and Telecommunications (BUPT), Beijing 100876, China (e-mail: wangyikai@bupt.edu.cn). Author list and grant acknowledgments are placeholders to be finalized prior to submission.}}
+
+\markboth{IEEE TRANSACTIONS JOURNAL MANUSCRIPT}{WANG: APPLICATION-ORIENTED DETERMINISTIC CO-CONFIGURATION OF CONTROL, EDGE COMPUTING, AND MULTI-HOP TSN}
+
+\maketitle
+
+\begin{abstract}
+Industrial automation is shifting from isolated hardware programmable logic controllers (PLCs) wired over proprietary fieldbuses toward containerized virtual PLCs (vPLCs) consolidated on shared multi-core edge servers over multi-hop IEEE 802.1Qbv Time-Sensitive Networking (TSN). During deployment commissioning, however, control, compute, and network domains still split timing budgets sequentially: sampling periods and feedback gains are fixed offline, CPU cores are divided uniformly, and rigid residual deadlines are imposed on the TSN Central Network Controller (CNC). Under multi-loop contention, this decoupled pipeline triggers premature unschedulability and phase-mismatch oscillations even under jitter-free packet delivery. We propose an application-oriented deterministic (AoD) static co-configuration framework that jointly optimizes harmonic sampling periods, delay-compensating augmented feedback gains, edge CPU rate quotas, and multi-hop 802.1Qbv gate control lists (GCLs). Holding early-completed vPLC packets until the downlink time-aware shaper (TAS) gate opening converts closed-loop delay into an exact deployment constant, enabling non-conservative dual-linear-matrix-inequality (dual-LMI) semidefinite programming (SDP) gain synthesis with certified positive-definite Lyapunov decay matrices. To preserve IEEE 802.1Qcc domain privacy, a Centralized User Configuration (CUC)--CNC dual-consensus alternating direction method of multipliers (ADMM) algorithm coordinates closed-form piecewise-parabolic CUC lookups with a two-stage outer-approximation and interior-point second-order cone programming (MISOCP) CNC solver. Evaluations on a 5-switch benchmark and multi-zone IEC/IEEE 60802 trees from 5 to 17 switches (18--66 directed links, 6--14 round-trip hops) show $1.67\times$--$2.50\times$ higher loop capacity, $+0.0034\%$--$+0.1974\%$ gaps against a 32-segment centralized approximation at $N \le 8$, exclusive survivability at 13--17 switches with zero TT jitter, and $85.10\% \pm 1.09\%$ worst-loop continuous-time $3\sigma$ tolerance occupancy across ten random seeds.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Time-Sensitive Networking (TSN), IEEE 802.1Qbv, IEEE 802.1Qcc, industrial edge computing, networked control systems, application-oriented determinism, alternating direction method of multipliers (ADMM).
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:intro}
+\IEEEPARstart{P}{recision} manufacturing and motion-control systems have traditionally adopted a vertically siloed architecture in which each servo axis or robotic cell is driven by a dedicated hardware programmable logic controller (PLC) over proprietary fieldbuses (e.g., EtherCAT or PROFINET IRT). Although dedicated wiring guarantees sub-millisecond closed-loop latency within an isolated machine, it impedes cross-line data convergence, inflates hardware maintenance cost, and requires physical re-cabling during production changeover. Guided by the IEC/IEEE 60802 industrial automation TSN profile \cite{iecieee60802}, modern workshops are migrating toward a converged edge-and-TSN architecture \cite{jin2024cloudfog}: outer-loop motion control laws are virtualized as real-time containers (vPLCs) sharing a multi-core industrial edge server, while multi-hop standard Ethernet switches synchronized via IEEE 802.1AS \cite{ieee8021as} execute cyclic IEEE 802.1Qbv Time-Aware Shaper (TAS) Gate Control Lists (GCLs) \cite{ieee8021qbv} to isolate isochronous control frames from bursty vision and monitoring traffic on the same wire.
+
+Despite hardware-level transport determinism, commissioning heterogeneous vPLC loops over shared CPU cores and multi-hop TSN trunks exposes a sharp divide between \emph{transport determinism} (bounded packet delay and zero queuing jitter) and \emph{application-oriented determinism (AoD)} (certified closed-loop decay rate, $3\sigma$ tracking precision, and bounded actuator effort). Industrial commissioning still relies on a three-step sequential pipeline: (i) control engineers fix short sampling periods $T_i$ and pre-tune feedback gains $K_i$ assuming zero or nominal delay; (ii) edge integrators divide CPU quotas uniformly; and (iii) the residual deadline $T_i - t_i^{\mathrm{c}}$ is handed as a rigid latency bound to the TSN Central Network Controller (CNC). Under multi-loop contention, sequential budget splitting fails in three ways:
+\begin{enumerate}
+    \item \emph{Period Over-Provisioning and Slot Fragmentation:} Large-inertia loops (e.g., conveyor guides) that easily meet tolerance at $2$ or $4\ \mathrm{ms}$ with matched gains are conservatively locked at $1\ \mathrm{ms}$, inflating CPU load and hyperperiod GCL windows fourfold until $150\ \mu\mathrm{s}$ TT sub-cycles fragment into unschedulability.
+    \item \emph{Rigid Compute--Network Timing Partitions:} Near-end cells ($6$ round-trip hops, $\approx 120\ \mu\mathrm{s}$ wire transit) and far-zone cells ($14$ round-trip hops, $> 270\ \mu\mathrm{s}$ transit) face opposite bottlenecks. Equal CPU sharing starves deep-hop $1\ \mathrm{ms}$ servo loops of the core rate needed to compress execution within the remaining sub-millisecond window.
+    \item \emph{Transport-Valid Yet Control-Unstable Phase Mismatch:} Even when a zero-jitter GCL satisfies $\tau_i < T_i$, mismatch between realized loop delay $\tau_i$ and the nominal delay assumed during offline gain design injects destabilizing phase lag (or over-compensation). Exact discretization of a $1\ \mathrm{ms}$ linear servo ($3\sigma \le 20\ \mu\mathrm{m}$) shows that a zero-delay static gain violates AoD once $\tau_i > 0.16\ \mathrm{ms}$, whereas co-synthesizing a delay-compensating augmented gain $K_i = [K_{x,i}, K_{u,i}]$ expands admissible delay to $0.98\ \mathrm{ms}$ ($6.1\times$ larger timing slack).
+\end{enumerate}
+
+Unifying control, compute, and TSN scheduling at deployment is challenging mathematically and architecturally. Variable-period GCL synthesis is NP-hard mixed-integer programming \cite{craciunas2016scheduling,durr2016nowait}, vPLC rate allocation introduces rotated second-order cones ($f_i t_i^{\mathrm{c}} \ge c_i$), and closed-loop covariance depends nonlinearly on $(T_i, \tau_i)$ via matrix exponentials. Meanwhile, IEEE 802.1Qcc \cite{ieee8021qcc} separates plant models inside the user-domain Centralized User Configuration (CUC) from topology and gate states inside the network-domain CNC, precluding monolithic solvers that require raw plant differential equations inside the CNC.
+
+To bridge this gap, we propose an IEEE 802.1Qcc-aligned CUC--CNC dual-consensus ADMM co-configuration framework. Our main contributions are fourfold:
+\begin{itemize}
+    \item \emph{Constant-Delay 3D Co-Design Model via TAS Gate De-Jittering:} We couple source-buffered no-wait multi-hop 802.1Qbv forwarding, rotated-SOC vPLC rate quotas, and harmonic period selection. Holding early-finished vPLC commands until the scheduled downlink first-hop TAS gate opening absorbs execution-time variance and fixes $\tau_i$ to an exact deployment constant.
+    \item \emph{Non-Conservative Dual-LMI Control SDP and Decay Certificates:} Leveraging previous-input memory $u_i(k-1)$, we formulate an unconstrained Schur-complement SDP over $z_i(k)=[x_i(k)^\top, u_i(k-1)^\top]^\top$ (Lemma~\ref{lem:sdp_cert}) that separates steady-state covariance bounding from continuous-time-consistent exponential decay $\gamma_i(T_i)=e^{-\chi_i T_i}$, exporting positive-definite certificates $P_i^* = (\Sigma_i^*)^{-1} \succ 0$ and lower-envelope value curves $J_i^*(T_m, \vartheta)$ that strictly expand nested 1D/2D feasible sets (Proposition~\ref{prop:nested}).
+    \item \emph{Domain-Preserving CUC--CNC Dual-Consensus ADMM:} Splitting period ($\hat{b}_i = b_i$) and delay ($\vartheta_i = \tau_i$) variables across IEEE 802.1Qcc interfaces, the CUC performs sub-millisecond closed-form piecewise-parabolic lookups while the CNC solves an extended-Korst MISOCP via HiGHS polyhedral outer-approximation (Stage~A) and Clarabel interior-point rotated-cone polishing (Stage~B), exchanging only scalar targets and shadow prices $(\lambda_i, \mu_i)$ with certified dominance over sequential design (Proposition~\ref{prop:incumbent}).
+    \item \emph{Packet-Level Closed-Loop and Multi-Switch Scalability Validation:} Across a 5-switch benchmark and multi-zone IEC/IEEE 60802 trees from 5 to 17 switches (18--66 directed links, 6--14 round-trip hops) verified in a microsecond 802.1Qbv and $10\ \mu\mathrm{s}$ continuous-time servo simulator under $500$--$1500\ \mathrm{B}$ background bursts, our method boosts loop capacity by $1.67\times$--$2.50\times$, matches a 32-segment centralized reference within $+0.0034\%$--$+0.1974\%$ at $N \le 8$, and remains exclusively feasible at 13--17 switches with zero TT jitter.
+\end{itemize}
+
+Following this introduction (Section~\ref{sec:intro}), Section~\ref{sec:related} reviews related work, Section~\ref{sec:model} models the coupled system, Section~\ref{sec:problem} formulates the dual-LMI SDP and joint problem, Section~\ref{sec:admm} details the dual-consensus ADMM solver, Section~\ref{sec:eval} presents experimental evaluations, Section~\ref{sec:deployment} discusses deployment and limitations, and Section~\ref{sec:conclusion} concludes the paper.
+
+\section{Related Work}
+\label{sec:related}
+Prior studies span four research streams, contrasted against our framework in Table~\ref{tab:related}.
+
+\begin{table*}[!t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.8pt}
+\caption{Multi-Dimensional Comparison of Representative Scheduling and Co-Design Approaches for Industrial Edge TSN Systems}
+\label{tab:related}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Representative Literature / Paradigm} & \textbf{Multi-Hop 802.1Qbv GCL} & \textbf{Edge CPU Quota Split} & \textbf{Harmonic Period Opt. ($T_i$)} & \textbf{Delay-Matched Gain ($K_i$)} & \textbf{Certified AoD Error Bound} & \textbf{Cross-Domain Coupling Mechanism} \\
+\midrule
+Craciunas \emph{et al.} \cite{craciunas2016scheduling}, D\"urr \& Nayak \cite{durr2016nowait}, Xue \emph{et al.} \cite{xue2024tsnkit} & Yes & No & No (Fixed) & No & No (Transport deadline) & 1D pure network GCL synthesis \\
+Gavrilu\c{t} \emph{et al.} \cite{gavrilut2018avb}, Yu \emph{et al.} \cite{yu2023drl} & Yes & Partial / Task & No (Fixed) & No & No (E2E latency cap) & 2D task--network orchestration \\
+Lu \emph{et al.} \cite{lu2023aoi}, Wang \emph{et al.} \cite{wang2024trustaoi}, Lyu \emph{et al.} \cite{lyu2025latency} & Abstracted / Slot & No & Partial & Yes (LMI / LQR) & Yes (Lyapunov / AoI) & 2D comm--control without multi-hop GCL/CPU \\
+Barzegaran \& Pop \cite{barzegaran2021fogtsn} & Yes & Yes (Task windows) & No (Fixed) & No (Fixed offline) & Empirical Jitterbug curve & One-way fog--TSN adaptation to fixed $K_i$ \\
+\textbf{Proposed 3D Dual-Consensus ADMM} & \textbf{Yes (No-wait TAS)} & \textbf{Yes (Rotated SOC $f_i$)} & \textbf{Yes (Discrete $T_m$)} & \textbf{Yes (Augmented $[K_x, K_u]$)} & \textbf{Yes ($P_i^* \succ 0$ \& exact $\Sigma^{\mathrm{ss}}$)} & \textbf{IEEE 802.1Qcc CUC--CNC bidirectional ADMM} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Transport-Deterministic IEEE 802.1Qbv TAS Scheduling}
+Craciunas \emph{et al.} \cite{craciunas2016scheduling} formalized exact Satisfiability/Optimization Modulo Theories (SMT/OMT) frame-isolation constraints for IEEE 802.1Qbv GCL synthesis, and D\"urr and Nayak \cite{durr2016nowait} introduced no-wait packet scheduling over an analogy to no-wait job-shop problems to eliminate intermediate switch-queuing binaries and excess guard-band overhead. Falk \emph{et al.} \cite{falk2018exploring} systematically evaluated integer linear programming (ILP) joint routing and TAS scheduling scalability across topology structures, Gavrilu\c{t} \emph{et al.} \cite{gavrilut2018avb} incorporated Audio-Video Bridging (AVB) worst-case latency bounds into GCL synthesis, and Xue \emph{et al.} \cite{xue2024tsnkit} consolidated 17 representative TAS algorithms inside the open-source \texttt{tsnkit} benchmark suite. Despite delivering sub-microsecond wire-level jitter, pure network schedulers treat all sampling periods $T_i$ and end-to-end network deadlines as exogenous constants. Whenever multi-loop contention saturates a shared aggregation trunk or edge CPU pool, pure TAS solvers report infeasibility without exploiting cross-layer compute acceleration or harmonic period down-sampling.
+
+\subsection{Joint Edge Task and TSN Traffic Orchestration}
+Recognizing that decoupled host task execution and NIC egress gating inflate end-to-end latency through phase misalignment, task--network co-scheduling frameworks align multi-core processor execution windows with 802.1Qbv egress gates \cite{gavrilut2018avb,yu2023drl} to eliminate inter-domain buffering slack. While effective at reducing transport-plus-compute latency, these approaches still abstract physical plant dynamics into a rigid end-to-end deadline $D_i^{\mathrm{e2e}}$. Consequently, they neither quantify physical $3\sigma$ servo tracking degradation under stochastic disturbances nor re-synthesize delay-compensating feedback gains when deep multi-hop paths impose longer closed-loop delays.
+
+\subsection{Communication--Control Co-Design in Networked Control Systems}
+Exact sampled-data delay discretization, LMI pole-placement synthesis, and Jitterbug steady-state quadratic cost evaluation are foundational in networked control theory \cite{zhang2020ncs,boyd1994lmi,chilali1996hinf,cervin2003jitterbug}. Building on these tools, Lu \emph{et al.} \cite{lu2023aoi} co-designed state feedback gains and deterministic transmission schedules via full-loop Age-of-Information (AoI) over 2--10 switches, Wang \emph{et al.} \cite{wang2024trustaoi} integrated trust-aware AoI scheduling in industrial edge networks, Jin \emph{et al.} \cite{jin2024cloudfog} articulated 3C co-design challenges for cloud-fog automation, and Lyu \emph{et al.} \cite{lyu2025latency} demonstrated latency-aware wireless control co-design. Nevertheless, existing communication--control formulations abstract multi-hop networks into coarse time-slot counts or single bottleneck links; they omit multi-hop IEEE 802.1Qbv harmonic GCL window non-overlap, non-preemptive best-effort (BE) guard-band dynamics, and continuous multi-core vPLC CPU rate sharing.
+
+\subsection{Control-Performance-Aware Fog-TSN Scheduling}
+Closest to our setting, Barzegaran and Pop \cite{barzegaran2021fogtsn} pre-computed empirical Jitterbug cost-degradation curves for fixed offline controllers and optimized fog task windows alongside multi-hop TSN GCLs over 2--20 switches. Crucially, however, both the sampling period $T_i$ and the feedback gain $K_i$ remain fixed outside the optimizer in \cite{barzegaran2021fogtsn}. High-inertia loops cannot down-sample from $1\ \mathrm{ms}$ to $2$ or $4\ \mathrm{ms}$ under CPU contention, and multi-hop loops are confined to the narrow admissible delay interval of a single nominal-delay controller rather than the lower envelope of delay-matched augmented gains $K_i = [K_{x,i}, K_{u,i}]$. Our baseline \texttt{B2\_NetComp} directly benchmarks this fixed-gain 2D paradigm under identical rotated-SOC CPU and multi-hop GCL constraints in Section~\ref{sec:eval}.
+
+\section{System Model and Coupling Mechanism}
+\label{sec:model}
+
+\begin{table}[!t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.2pt}
+\caption{Summary of Key Notation}
+\label{tab:notation}
+\renewcommand{\arraystretch}{1.10}
+\begin{tabular}{ll}
+\toprule
+\textbf{Symbol} & \textbf{Physical Meaning} \\
+\midrule
+$\mathcal{G}=(\mathcal{V},\mathcal{E}), R_e$ & Directed full-duplex TSN graph and rate of link $e \in \mathcal{E}$ \\
+$\mathcal{N}, \mathcal{T}$ & Control loop set $\{1,\dots,N\}$ and harmonic periods $\{T_1,\dots,T_M\}$ \\
+$T_{\mathrm{hp}}, T_{\mathrm{BE}}, \omega_{\mathrm{TT}}$ & Hyperperiod $T_M$, BE sub-cycle, and max TT bandwidth quota \\
+$b_{i,m}, \hat{b}_{i,m} \in \{0,1\}$ & CNC and CUC one-hot period indicators ($T_i = \sum_m b_{i,m} T_m$) \\
+$L_i, d_{i,e}^{\mathrm{w}}, \delta_{\mathrm{hop},e}$ & Payload bytes, exclusive TAS gate window, and per-hop fixed delay \\
+$c_i, f_i, t_i^{\mathrm{c}}, F_{\max}$ & vPLC WCET workload, CPU rate quota, budget, and pool cap \\
+$a_i, o_{i,1}^{\mathrm{up}}, o_{i,1}^{\mathrm{dn}}$ & Sensor sampling phase and first-hop uplink/downlink TAS offsets \\
+$\tau_i, \vartheta_i$ & Realized CNC closed-loop delay and CUC target control delay \\
+$A_i, B_i, W_{c,i}, Q_i$ & Continuous-time plant matrices, noise PSD, and tracking weight \\
+$z_i(k), K_i=[K_{x,i},K_{u,i}]$ & Augmented state $[x_i(k)^\top, u_i(k-1)^\top]^\top$ and compensating gain \\
+$\chi_i, \epsilon_i^{\mathrm{tol}}, \bar{u}_i$ & AoD decay rate, $3\sigma$ position tolerance, and actuator RMS cap \\
+$\Sigma_i^{\mathrm{ss}}, P_i^*=(\Sigma_i^*)^{-1}$ & Exact steady-state covariance and certified Lyapunov matrix \\
+$J_i^*(T_m,\vartheta), \vartheta_i^{\max}(T_m)$ & Optimal delay-matched control variance curve and AoD delay cap \\
+$\lambda_i, \mu_i, \rho, \rho_b$ & Delay/period dual multipliers and ADMM penalty parameters \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Converged Multi-Hop TSN Workshop and Edge vPLC Pool}
+We model an industrial workshop as a directed graph $\mathcal{G} = (\mathcal{V}, \mathcal{E})$ comprising field workcells, IEEE 802.1Qbv switches in a single- or multi-zone IEC/IEEE 60802 hierarchy, and a multi-core edge server $\mathrm{EDGE}$ linked to the core switch via a gigabit trunk (Table~\ref{tab:notation}). Each full-duplex cable forms two directed links $e \in \mathcal{E}$ with rate $R_e$, propagation delay $d_{\mathrm{prop},e}$, upper-bounded switch processing delay $d_{\mathrm{sw},e}$, and IEEE 802.1AS synchronization margin $\delta_{\mathrm{sync},e}$ \cite{ieee8021as}.
+
+Each plant $i \in \mathcal{N} = \{1, \dots, N\}$ is governed by a vPLC container on $\mathrm{EDGE}$ over shortest uplink path $\mathcal{E}_i^{\mathrm{up}} = (e_{i,1}^{\mathrm{up}}, \dots, e_{i,H_i^{\mathrm{up}}}^{\mathrm{up}})$ and symmetric downlink path $\mathcal{E}_i^{\mathrm{dn}} = (e_{i,1}^{\mathrm{dn}}, \dots, e_{i,H_i^{\mathrm{dn}}}^{\mathrm{dn}})$ ($H_i^{\mathrm{rt}} = H_i^{\mathrm{up}} + H_i^{\mathrm{dn}}$ round-trip hops). Loop $i$ selects period $T_i$ from harmonic set $\mathcal{T} = \{T_1, \dots, T_M\}$ ($T_m = 2^{m-1} T_{\min}$, e.g., $\{1, 2, 4\}\ \mathrm{ms}$ with $T_{\mathrm{hp}} = 4\ \mathrm{ms}$) via binary vector $b_i \in \{0, 1\}^M$:
+\begin{equation}
+\label{eq:period_onehot}
+\sum_{m=1}^{M} b_{i,m} = 1, \qquad T_i = \sum_{m=1}^{M} b_{i,m} T_m, \quad \forall i \in \mathcal{N}.
+\end{equation}
+The edge server exposes real-time CPU capacity $F_{\max}$ (cores) with per-vPLC bounds $f^{\min} \le f_i \le f^{\mathrm{core}} = 1.0\ \mathrm{core}$. Given WCET workload $c_i$ ($\mathrm{ms\cdot core}$), completing execution within budget $t_i^{\mathrm{c}}$ requires $t_i^{\mathrm{c}} \ge c_i / f_i$ ($f_i, t_i^{\mathrm{c}} > 0$), expressed as a rotated second-order cone (SOC):
+\begin{equation}
+\label{eq:cpu_soc}
+\left\| \begin{bmatrix} 2\sqrt{c_i} \\ f_i - t_i^{\mathrm{c}} \end{bmatrix} \right\|_2 \le f_i + t_i^{\mathrm{c}}, \quad \sum_{i=1}^{N} f_i \le F_{\max}, \quad f^{\min} \le f_i \le f^{\mathrm{core}}.
+\end{equation}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.94\textwidth]{figures/fig1_timing_and_admm.pdf}
+\caption{System timing mechanism and IEEE 802.1Qcc-aligned co-configuration architecture. (a) Four-track single-cycle causal chain illustrating multi-hop no-wait forwarding, edge compute jitter absorption at the downlink first-hop 802.1Qbv gate, and delay-compensating ZOH actuation. (b) Domain-decoupled CUC--CNC dual-consensus ADMM workflow exporting eigenvalue-verified positive-definite Lyapunov certificates $P_i^* = (\Sigma_i^*)^{-1} \succ 0$.}
+\label{fig:arch_timing}
+\end{figure*}
+
+\subsection{Single-Cycle No-Wait Timing Chain and TAS Gate De-Jittering}
+Each egress port assigns queue $\mathrm{Q7}$ to scheduled TT control frames and $\mathrm{Q0}$ to non-preemptive best-effort (BE) traffic ($500$--$1500\ \mathrm{B}$). With payload $L_i$ and Ethernet/IFG overhead $L_{\mathrm{oh}} = 38\ \mathrm{B}$, the exclusive $\mathrm{Q7}$ gate window and fixed hop delay on link $e$ are
+\begin{equation}
+\label{eq:win_hop}
+d_{i,e}^{\mathrm{w}} = \frac{8(L_i + L_{\mathrm{oh}})}{R_e} + \delta_{\mathrm{sync},e}, \qquad \delta_{\mathrm{hop},e} = d_{\mathrm{prop},e} + d_{\mathrm{sw},e}.
+\end{equation}
+To block $\mathrm{Q0}$ frames from overrunning $\mathrm{Q7}$ windows without padding every TT window by an MTU guard band, ports enforce the IEEE 802.1Qbv look-ahead check \cite[Sec.~8.6.8.4]{ieee8021qbv}: a $\mathrm{Q0}$ frame transmits only if its wire duration fits within the remaining open time of $\mathrm{Q0}$, confining guard-band idle time inside the $(1-\omega_{\mathrm{TT}})$ BE window. Under no-wait forwarding \cite{durr2016nowait}, TT packets buffer only at source NICs and traverse switches without intermediate queuing, so all hop offsets follow affinely from first-hop offsets $(o_{i,1}^{\mathrm{up}}, o_{i,1}^{\mathrm{dn}})$ and \eqref{eq:win_hop}:
+\begin{align}
+\label{eq:nowait_offsets}
+o_{i,h}^{\mathrm{up}} &= o_{i,1}^{\mathrm{up}} + \sum_{r=1}^{h-1} \left( d_{i,e_{i,r}^{\mathrm{up}}}^{\mathrm{w}} + \delta_{\mathrm{hop},e_{i,r}^{\mathrm{up}}} \right), \quad h = 1,\dots,H_i^{\mathrm{up}}, \nonumber \\
+o_{i,h}^{\mathrm{dn}} &= o_{i,1}^{\mathrm{dn}} + \sum_{r=1}^{h-1} \left( d_{i,e_{i,r}^{\mathrm{dn}}}^{\mathrm{w}} + \delta_{\mathrm{hop},e_{i,r}^{\mathrm{dn}}} \right), \quad h = 1,\dots,H_i^{\mathrm{dn}}.
+\end{align}
+Let $D_i^{\mathrm{up}} = \sum_{e \in \mathcal{E}_i^{\mathrm{up}}} (d_{i,e}^{\mathrm{w}} + \delta_{\mathrm{hop},e})$ and $D_i^{\mathrm{dn}} = \sum_{e \in \mathcal{E}_i^{\mathrm{dn}}} (d_{i,e}^{\mathrm{w}} + \delta_{\mathrm{hop},e}) + \delta_{\mathrm{act}}$. As shown in Fig.~\ref{fig:arch_timing}(a), sensor $i$ samples at $t_{i,k} = k T_i + a_i$ ($0 \le a_i \le T_i - d_{i,e_{i,1}^{\mathrm{up}}}^{\mathrm{w}}$) and launches at $o_{i,1}^{\mathrm{up}} \ge a_i + \delta_{\mathrm{sen}}$. After arriving at $\mathrm{EDGE}$ at $k T_i + o_{i,1}^{\mathrm{up}} + D_i^{\mathrm{up}}$ plus stack wakeup $\delta_{\mathrm{vm}}$, actual compute time $d_{i,k}^{\mathrm{exec}} \le t_i^{\mathrm{c}}$ fluctuates across cycles, but early-finished commands wait in the edge NIC shaping buffer until downlink gate opening $k T_i + o_{i,1}^{\mathrm{dn}}$, subject to
+\begin{equation}
+\label{eq:causal_dn}
+o_{i,1}^{\mathrm{dn}} \ge o_{i,1}^{\mathrm{up}} + D_i^{\mathrm{up}} + t_i^{\mathrm{c}} + \delta_{\mathrm{vm}}.
+\end{equation}
+Enforcing \eqref{eq:causal_dn} absorbs all compute jitter $(t_i^{\mathrm{c}} - d_{i,k}^{\mathrm{exec}})$ prior to wire departure, yielding an exact constant closed-loop delay:
+\begin{equation}
+\label{eq:tau_def}
+\tau_i = o_{i,1}^{\mathrm{dn}} + D_i^{\mathrm{dn}} - a_i, \qquad \tau_i \le T_i - \delta_{\mathrm{guard}}.
+\end{equation}
+
+\begin{remark}[Constant-Delay Foundation for Exact Gain Matching]
+Complementary holding before $o_{i,1}^{\mathrm{dn}}$ eliminates hundreds of microseconds of vPLC execution jitter ($\Delta \tau_i = 0$), allowing $K_i$ to be tuned specifically for the realized constant $(T_i, \tau_i)$ rather than conservatively guarding wide delay intervals.
+\end{remark}
+
+\subsection{Delay-Dependent Discretization and Three-Dimensional Coupling}
+Plant $i$ obeys continuous-time stochastic dynamics driven by white disturbance $w_i(t)$ with power spectral density $W_{c,i} \succeq 0$:
+\begin{equation}
+\label{eq:cts_plant}
+\dot{x}_i(t) = A_i x_i(t) + B_i u_i(t) + w_i(t).
+\end{equation}
+Under ZOH actuation holding $u_i(k-1)$ on $[t_{i,k}, t_{i,k} + \tau_i)$ and applying $u_i(k)$ on $[t_{i,k} + \tau_i, t_{i,k} + T_i)$, integrating \eqref{eq:cts_plant} gives
+\begin{equation}
+\label{eq:disc_plant}
+x_i(k+1) = \Phi_i(T_i) x_i(k) + \Gamma_{i,1}(T_i, \tau_i) u_i(k-1) + \Gamma_{i,0}(T_i, \tau_i) u_i(k) + w_{d,i}(k),
+\end{equation}
+where $\Phi_i(T_i) = e^{A_i T_i}$, $\Gamma_i(t) = \int_0^t e^{A_i s} B_i\,\mathrm{d}s$, $\Gamma_{i,0} = \Gamma_i(T_i - \tau_i)$, $\Gamma_{i,1} = \Gamma_i(T_i) - \Gamma_i(T_i - \tau_i)$, and $W_{d,i}(T_i) = \int_0^{T_i} e^{A_i s} W_{c,i} e^{A_i^\top s}\,\mathrm{d}s$ is evaluated via Van Loan's block-exponential integral \cite{vanloan1978integrals}. Forming augmented state $z_i(k) = [x_i(k)^\top, u_i(k-1)^\top]^\top \in \mathbb{R}^{n_z}$ from \eqref{eq:disc_plant} and applying \emph{delay-compensating augmented feedback}
+\begin{equation}
+\label{eq:ctrl_law}
+u_i(k) = -K_i z_i(k) = -K_{x,i} x_i(k) - K_{u,i} u_i(k-1)
+\end{equation}
+yields $z_i(k+1) = \mathcal{A}_{\mathrm{cl},i}(T_i, \tau_i, K_i) z_i(k) + \tilde{w}_i(k)$ under \eqref{eq:ctrl_law} with $\tilde{W}_i(T_i) = \mathrm{diag}(W_{d,i}(T_i), 0)$ and
+\begin{equation}
+\label{eq:acl_def}
+\mathcal{A}_{\mathrm{cl},i} = \bar{A}_i - \bar{B}_i K_i =
+\begin{bmatrix}
+\Phi_i(T_i) - \Gamma_{i,0}(T_i,\tau_i) K_{x,i} & \Gamma_{i,1}(T_i,\tau_i) - \Gamma_{i,0}(T_i,\tau_i) K_{u,i} \\
+-K_{x,i} & -K_{u,i}
+\end{bmatrix}.
+\end{equation}
+In \eqref{eq:acl_def}, $(f_i, a_i, o_{i,1}^{\mathrm{up}}, o_{i,1}^{\mathrm{dn}})$ determine $\tau_i$ through \eqref{eq:cpu_soc}--\eqref{eq:tau_def}, $(T_i, \tau_i)$ enter $(\Phi_i, \Gamma_{i,0}, \Gamma_{i,1}, \tilde{W}_i)$ nonlinearly while $T_i$ sets GCL periodicity across $\mathcal{E}$, and $K_i$ shapes $\mathcal{A}_{\mathrm{cl},i}$.
+
+\subsection{Operational Assumptions}
+The static formulation rests on wired TSN deployment premises: (A1) source-buffered no-wait forwarding \cite{durr2016nowait}; (A2) exclusive $\mathrm{Q7}$ windows with $\mathrm{Q0}$ look-ahead blocking inside $(1-\omega_{\mathrm{TT}})$ BE bandwidth; (A3) sub-microsecond 802.1AS sync error included in $\delta_{\mathrm{sync},e}$; (A4) shortest-path routing and bounded $d_{\mathrm{sw},e}$; (A5) error-free single-frame control packets ($64$--$256\ \mathrm{B}$); (A6) guaranteed deployment rate quota $f_i$ for WCET $c_i$; and (A7) single-period delay $\tau_i \le T_i - \delta_{\mathrm{guard}}$.
+
+\section{AoD Contract, Delay-Compensating Control SDP, and Joint Problem Formulation}
+\label{sec:problem}
+
+\subsection{Three-Clause AoD Service-Level Agreement}
+Each control loop specifies physical performance via three AoD clauses: (i) \emph{exponential decay} $\rho(\mathcal{A}_{\mathrm{cl},i}) \le \gamma_i^{\mathrm{stab}}(T_i) := e^{-\chi_i T_i}$ ($\chi_i > 0$), preserving continuous-time settling rate across $\{1, 2, 4\}\ \mathrm{ms}$ periods; (ii) \emph{steady-state $3\sigma$ precision} $J_i = \mathrm{Tr}(\bar{Q}_i \Sigma_i^{\mathrm{ss}}) \le \Gamma_i^{\mathrm{app}} := (\epsilon_i^{\mathrm{tol}} / 3)^2$, where $\Sigma_i^{\mathrm{ss}} = \mathcal{A}_{\mathrm{cl},i} \Sigma_i^{\mathrm{ss}} \mathcal{A}_{\mathrm{cl},i}^\top + \tilde{W}_i$ and $\bar{Q}_i = \mathrm{diag}(Q_i, 0)$; and (iii) \emph{actuator effort bound} $\mathrm{Tr}(K_i \Sigma_i^{\mathrm{ss}} K_i^\top) \le \bar{u}_i^2$.
+
+\subsection{Dual-LMI Convex SDP and Positive-Definite Lyapunov Certificates}
+Enforcing $K_{u,i}=0$ over \eqref{eq:acl_def} requires block-diagonal Lyapunov restrictions during Schur linearization, whereas full augmented feedback $K_i = [K_{x,i}, K_{u,i}]$ renders the change of variables $Y_i = K_i \Sigma_i$ bijective over the entire $n_z \times n_z$ symmetric cone. Moreover, combining covariance bounding and spectral decay into a single $\gamma^2$-shrunk LMI ($\mathcal{A}_{\mathrm{cl},i} \Sigma_i \mathcal{A}_{\mathrm{cl},i}^\top - \gamma_i^2 \Sigma_i + \tilde{W}_i \preceq 0$) artificially inflates the upper bound by $(1 - \gamma_i^2)^{-1}$ (exceeding $25\times$ when $\gamma_i = e^{-20 \times 0.001} \approx 0.9802$), whereas separating $\mathcal{H}_2$ covariance bounding from decay certification eliminates this conservatism completely \cite{chilali1996hinf}.
+
+\begin{lemma}[Covariance Bound and Certified Decay Matrix]
+\label{lem:sdp_cert}
+For given $(T_i, \vartheta)$ ($0 \le \vartheta < T_i$) and $\gamma_i = e^{-\chi_i T_i}$, if symmetric $\Sigma_i \succ 0, U_i$ and $Y_i \in \mathbb{R}^{n_u \times n_z}$ satisfy
+\begin{align}
+\label{eq:lmi_cov}
+\begin{bmatrix} \Sigma_i - \tilde{W}_i(T_i) & \bar{A}_i \Sigma_i - \bar{B}_i Y_i \\ (\bar{A}_i \Sigma_i - \bar{B}_i Y_i)^\top & \Sigma_i \end{bmatrix} &\succeq 0, \\
+\label{eq:lmi_decay}
+\begin{bmatrix} \gamma_i^2 \Sigma_i & \bar{A}_i \Sigma_i - \bar{B}_i Y_i \\ (\bar{A}_i \Sigma_i - \bar{B}_i Y_i)^\top & \Sigma_i \end{bmatrix} &\succeq 0, \\
+\label{eq:lmi_act}
+\begin{bmatrix} U_i & Y_i \\ Y_i^\top & \Sigma_i \end{bmatrix} \succeq 0, \qquad \mathrm{Tr}(U_i) &\le \bar{u}_i^2,
+\end{align}
+then $K_i = Y_i \Sigma_i^{-1}$ ensures $\rho(\mathcal{A}_{\mathrm{cl},i}) \le \gamma_i < 1$, $\Sigma_i \succeq \Sigma_i^{\mathrm{ss}}$, $\mathrm{Tr}(K_i \Sigma_i^{\mathrm{ss}} K_i^\top) \le \bar{u}_i^2$, and $P_i^* := \Sigma_i^{-1} \succ 0$ satisfies $\mathcal{A}_{\mathrm{cl},i}^\top P_i^* \mathcal{A}_{\mathrm{cl},i} - \gamma_i^2 P_i^* \preceq 0$.
+\end{lemma}
+\begin{IEEEproof}
+Schur complements on \eqref{eq:lmi_cov}--\eqref{eq:lmi_decay} with $Y_i = K_i \Sigma_i$ yield $\mathcal{A}_{\mathrm{cl},i} \Sigma_i \mathcal{A}_{\mathrm{cl},i}^\top - \Sigma_i + \tilde{W}_i \preceq 0$ and $\mathcal{A}_{\mathrm{cl},i} \Sigma_i \mathcal{A}_{\mathrm{cl},i}^\top \preceq \gamma_i^2 \Sigma_i$. Setting $M = \Sigma_i^{-1/2} \mathcal{A}_{\mathrm{cl},i} \Sigma_i^{1/2}$, $M M^\top \preceq \gamma_i^2 I \iff M^\top M \preceq \gamma_i^2 I$, which congruent-transformed by $\Sigma_i^{-1/2}$ gives $\mathcal{A}_{\mathrm{cl},i}^\top P_i^* \mathcal{A}_{\mathrm{cl},i} \preceq \gamma_i^2 P_i^*$. Subtracting the discrete Lyapunov equation yields $\Delta = \Sigma_i - \Sigma_i^{\mathrm{ss}} \succeq \mathcal{A}_{\mathrm{cl},i}^k \Delta (\mathcal{A}_{\mathrm{cl},i}^k)^\top \to 0$, and \eqref{eq:lmi_act} bounds $K_i \Sigma_i^{\mathrm{ss}} K_i^\top \preceq U_i$.
+\end{IEEEproof}
+
+By Lemma~\ref{lem:sdp_cert}, quadratic state decay holds for $P_i^* = (\Sigma_i^*)^{-1}$ rather than $\Sigma_i^*$. For each $(T_m, \vartheta)$, the CUC solves the $3\times 3$ convex SDP
+\begin{equation}
+\label{eq:sdp_sub}
+\mathcal{S}_i(T_m, \vartheta): \quad \min_{\Sigma_i, Y_i, U_i} \mathrm{Tr}(\bar{Q}_i \Sigma_i) \quad \text{s.t. } \eqref{eq:lmi_cov}\text{--}\eqref{eq:lmi_act},
+\end{equation}
+and evaluates the exact discrete Lyapunov covariance under $K_i^*(T_m, \vartheta) = Y_i^* (\Sigma_i^*)^{-1}$ to obtain the lower-envelope optimal error curve and AoD delay cap:
+\begin{align}
+\label{eq:value_curve}
+J_i^*(T_m, \vartheta) &= \mathrm{Tr}\!\left(\bar{Q}_i \Sigma_i^{\mathrm{ss}}(K_i^*(T_m, \vartheta))\right), \\
+\vartheta_i^{\max}(T_m) &= \max\left\{ \vartheta \le T_m - \delta_{\mathrm{guard}} : J_i^*(T_m, \vartheta') \le \Gamma_i^{\mathrm{app}},\, \forall \vartheta' \le \vartheta \right\}. \nonumber
+\end{align}
+
+\subsection{Extended-Korst Variable-Period Multi-Hop GCL Constraints}
+\begin{lemma}[Extended-Korst Harmonic Non-Overlap \cite{korst1991periodic}]
+\label{lem:korst}
+Two periodic window trains $\{ [s_{u,e} + p T_i,\, s_{u,e} + p T_i + w_{u,e}) \}_{p \in \mathbb{Z}}$ and $\{ [s_{v,e} + q T_j,\, s_{v,e} + q T_j + w_{v,e}) \}_{q \in \mathbb{Z}}$ on link $e$ are disjoint if and only if there exists $n_{uv}^e \in \mathbb{Z}$ satisfying
+\begin{equation}
+\label{eq:korst_exact}
+w_{u,e} \le s_{v,e} - s_{u,e} - g_{ij} n_{uv}^e \le g_{ij} - w_{v,e}, \quad g_{ij} = \gcd(T_i, T_j) = \min(T_i, T_j).
+\end{equation}
+\end{lemma}
+
+To linearize Lemma~\ref{lem:korst} and \eqref{eq:korst_exact} when $T_i, T_j \in \mathcal{T} = \{T_1, T_2, T_3\}$ vary with one-hot binaries $b_i, b_j$, we exploit the nested divisibility of power-of-two harmonic periods so that only one integer quotient $n_{uv}^e \in [-\bar{n}, \bar{n}]$ ($\bar{n} = \lceil 1.5 T_{\mathrm{hp}} / T_1 \rceil$) is introduced per ordered flow pair $(u, v)$ on link $e$, without auxiliary bilinear product binaries $b_{i,m} b_{j,m'}$. Specifically, using $M_{\mathrm{big}} = 2.5 T_{\mathrm{hp}}$, we enforce across $g \in \mathcal{T}$:
+\begin{equation}
+\label{eq:korst_bigm}
+w_{u,e} - M_{\mathrm{big}} \psi_{uv}^{(g)} \le s_{v,e} - s_{u,e} - g \cdot n_{uv}^e \le g - w_{v,e} + M_{\mathrm{big}} \psi_{uv}^{(g)},
+\end{equation}
+over five purely affine switch indicators: $\psi_{uv}^{(T_1)} \in \{1 - b_{i,1},\; 1 - b_{j,1}\}$ (activating $g = T_1$ whenever either loop runs at $T_1$), $\psi_{uv}^{(T_2)} \in \{1 - b_{i,2} + b_{j,1},\; 1 - b_{j,2} + b_{i,1}\}$ (activating $g = T_2$ iff one loop selects $T_2$ and neither selects $T_1$), and $\psi_{uv}^{(T_3)} = 2 - b_{i,3} - b_{j,3}$ (activating $g = T_3$ iff both loops select $T_3$). Exactly the switch matching $\min(T_{i(u)}, T_{j(v)}) = g$ vanishes while all others evaluate to $\ge 1$, recovering \eqref{eq:korst_exact} exactly. Reserving $(1 - \omega_{\mathrm{TT}})$ bandwidth (e.g., $70\%$ for $\omega_{\mathrm{TT}} = 0.30$) on link $e$ is enforced by a periodic BE pseudo-flow of period $T_{\mathrm{BE}} = 0.50\ \mathrm{ms}$, width $w_{\mathrm{BE}} = (1 - \omega_{\mathrm{TT}}) T_{\mathrm{BE}} = 0.35\ \mathrm{ms}$, and phase $o_{\mathrm{BE},e}$ via integer $n_{u,\mathrm{BE}}^e \in \mathbb{Z}$:
+\begin{equation}
+\label{eq:be_korst}
+w_{\mathrm{BE}} \le s_{u,e} - o_{\mathrm{BE},e} - T_{\mathrm{BE}} n_{u,\mathrm{BE}}^e \le T_{\mathrm{BE}} - w_{u,e}.
+\end{equation}
+In multi-tier topologies spanning $3$--$7$ one-way hops, staggering $o_{\mathrm{BE},e} \in [0, T_{\mathrm{BE}} - w_{\mathrm{BE}}]$ by $\Delta o_{\mathrm{tier}} = 35\ \mu\mathrm{s}$ per aggregation tier aligns the $150\ \mu\mathrm{s}$ TT passband with multi-hop packet flight time while strictly preserving the exact $70\%$ BE / $30\%$ TT quota on every individual link.
+
+\subsection{Joint Co-Configuration Problem and Nested Feasibility}
+With weights $(w_{\mathrm{app}}, w_{\mathrm{cpu}}, w_{\mathrm{net}})$, the joint static co-configuration problem $\mathcal{P}_{\mathrm{static}}$ is formulated as
+\begin{align}
+\label{eq:p_static}
+\min_{\substack{b, K, \Sigma, f, t^{\mathrm{c}},\\ a, o^{\mathrm{up}}, o^{\mathrm{dn}}, \tau, n}} \quad & J = \sum_{i=1}^{N} \Bigg[ w_{\mathrm{app}} \frac{J_i(T_i, \tau_i, K_i)}{\Gamma_i^{\mathrm{app}}} + w_{\mathrm{cpu}} \frac{f_i}{F_{\max}} \nonumber \\[-4pt]
+& \qquad\quad + w_{\mathrm{net}} \sum_{m=1}^{M} b_{i,m} \frac{\sum_{e \in \mathcal{E}_i^{\mathrm{up}} \cup \mathcal{E}_i^{\mathrm{dn}}} d_{i,e}^{\mathrm{w}}}{T_m} \Bigg] \\
+\text{s.t.} \quad & \text{(C1) } \eqref{eq:lmi_cov}\text{--}\eqref{eq:lmi_act},\; J_i \le \Gamma_i^{\mathrm{app}},\; \tau_i \le \sum_{m=1}^{M} b_{i,m} \vartheta_i^{\max}(T_m), \nonumber \\
+& \text{(C2) } \eqref{eq:nowait_offsets}\text{--}\eqref{eq:tau_def},\; 0 \le a_i \le T_i - d_{i,e_{i,1}^{\mathrm{up}}}^{\mathrm{w}};\quad \text{(C3) } \eqref{eq:cpu_soc}, \nonumber \\
+& \text{(C4) } \eqref{eq:korst_bigm}\text{--}\eqref{eq:be_korst};\quad \text{(C5) } \eqref{eq:period_onehot}. \nonumber
+\end{align}
+
+\begin{proposition}[Nested Feasibility Domains]
+\label{prop:nested}
+Let $\mathcal{F}_{\mathrm{B1}}, \mathcal{F}_{\mathrm{B2}}, \mathcal{F}_{\mathrm{B3}}, \mathcal{F}_{\mathrm{3D}}$ denote the feasible sets of 3-step sequential (\texttt{B1}), fixed-gain compute--TSN (\texttt{B2}), equal-CPU comm--control (\texttt{B3}), and full 3D ($\mathcal{P}_{\mathrm{static}}$) designs. Then
+\begin{equation}
+\label{eq:nested}
+\mathcal{F}_{\mathrm{B1}} \subseteq \mathcal{F}_{\mathrm{B2}} \subseteq \mathcal{F}_{\mathrm{3D}}, \qquad \mathcal{F}_{\mathrm{B1}} \subseteq \mathcal{F}_{\mathrm{B3}} \subseteq \mathcal{F}_{\mathrm{3D}},
+\end{equation}
+and $J_{\mathrm{3D}}^*(b, f, \tau) \le J_{\mathrm{B2}}(b, f, \tau)$ holds on $\mathcal{F}_{\mathrm{B2}}$.
+\end{proposition}
+\begin{IEEEproof}
+Successively relaxing $f_i = f_i^{\mathrm{eq}}$ and $(b_i, K_i) = (b_i^{\mathrm{fix}}, K_i^{\mathrm{fix}})$ establishes \eqref{eq:nested}, while feasibility of $K_i^{\mathrm{fix}}$ in \eqref{eq:sdp_sub} implies $J_i^*(T_i^{\mathrm{fix}}, \tau_i) \le J_i(T_i^{\mathrm{fix}}, \tau_i; K_i^{\mathrm{fix}})$.
+\end{IEEEproof}
+
+\section{IEEE 802.1Qcc-Aligned Dual-Consensus ADMM Co-Configuration}
+\label{sec:admm}
+
+\subsection{Domain-Decoupled Variable Splitting Across CUC and CNC}
+To avoid exposing plant matrices $(A_i, B_i, W_{c,i}, Q_i)$ to the CNC or introducing $S_{\mathrm{pwl}} M N$ PWL binaries, we follow the IEEE 802.1Qcc boundary \cite{ieee8021qcc} in Fig.~\ref{fig:arch_timing}(b) by introducing CUC target copies $(\hat{b}_i, \vartheta_i)$ coupled to CNC schedule variables $(b_i, \tau_i)$ via dual consensus:
+\begin{equation}
+\label{eq:consensus}
+\tau_i = \vartheta_i, \qquad b_i = \hat{b}_i, \qquad \forall i \in \mathcal{N}.
+\end{equation}
+Let $F_i^{\mathrm{C}}(\hat{b}_i, \vartheta_i) = w_{\mathrm{app}} \sum_{m=1}^M \hat{b}_{i,m} J_i^*(T_m, \vartheta_i) / \Gamma_i^{\mathrm{app}}$ and let $F_i^{\mathrm{N}}(b_i, f_i)$ denote the resource costs in \eqref{eq:p_static} subject to (C2)--(C5). Attaching multipliers $(\lambda_i, \mu_i)$ and penalties $(\rho, \rho_b)$ to \eqref{eq:consensus} forms the augmented Lagrangian:
+\begin{align}
+\label{eq:aug_lag}
+\mathcal{L}_{\rho}(\hat{b}, \vartheta, b, \Xi; \lambda, \mu) &= \sum_{i=1}^{N} \Big[ F_i^{\mathrm{C}}(\hat{b}_i, \vartheta_i) + F_i^{\mathrm{N}}(b_i, f_i) + \lambda_i (\tau_i - \vartheta_i) \nonumber \\[-3pt]
+&\quad + \frac{\rho}{2}(\tau_i - \vartheta_i)^2 + \mu_i^\top (b_i - \hat{b}_i) + \frac{\rho_b}{2} \|b_i - \hat{b}_i\|_2^2 \Big],
+\end{align}
+where $\Xi = (f, t^{\mathrm{c}}, a, o^{\mathrm{up}}, o^{\mathrm{dn}}, \tau, n)$ denotes all CNC variables.
+
+\subsection{Parallel CUC Closed-Form Piecewise-Parabolic Update}
+Offline, the CUC tabulates $J_i^*(T_m, \vartheta)$ on a 41-point delay grid ($< 0.4\ \mathrm{s}$ total). At iteration $\ell$, minimizing \eqref{eq:aug_lag} decouples into $N$ parallel 1D CUC updates:
+\begin{align}
+\label{eq:cuc_step}
+(\hat{b}_i^{(\ell)}, \vartheta_i^{(\ell)}) &= \arg\min_{\substack{m \in \{1,\dots,M\},\\ \tau_{i,\min}^{\mathrm{phys}} \le \vartheta \le \vartheta_i^{\max}(T_m)}} \Bigg\{ w_{\mathrm{app}} \frac{J_i^*(T_m, \vartheta)}{\Gamma_i^{\mathrm{app}}} - \lambda_i^{(\ell-1)} \vartheta \nonumber \\[-4pt]
+&\quad + \frac{\rho}{2}\big(\tau_i^{(\ell-1)} - \vartheta\big)^2 - \mu_{i,m}^{(\ell-1)} + \frac{\rho_b}{2}\big\|b_i^{(\ell-1)} - e_m\big\|_2^2 \Bigg\},
+\end{align}
+where $\tau_{i,\min}^{\mathrm{phys}} = \delta_{\mathrm{sen}} + D_i^{\mathrm{up}} + c_i / f^{\mathrm{core}} + \delta_{\mathrm{vm}} + D_i^{\mathrm{dn}}$. On each tabulated segment $[\vartheta_g, \vartheta_{g+1}]$ with slope $s_{i,m,g}$, \eqref{eq:cuc_step} admits an exact closed-form parabolic vertex minimizer ($< 0.08\ \mathrm{ms}$/loop):
+\begin{equation}
+\label{eq:cuc_vertex}
+\vartheta_{i,m,g}^* = \mathrm{clip}\!\left( \tau_i^{(\ell-1)} + \frac{\lambda_i^{(\ell-1)} - w_{\mathrm{app}} s_{i,m,g} / \Gamma_i^{\mathrm{app}}}{\rho},\; \vartheta_g,\; \vartheta_{g+1} \right).
+\end{equation}
+
+\begin{algorithm}[!t]
+\footnotesize
+\caption{IEEE 802.1Qcc-Aligned CUC--CNC Dual-Consensus ADMM}
+\label{alg:admm}
+\begin{algorithmic}[1]
+\REQUIRE Topology $\mathcal{G}$, loops $\mathcal{N}$, plant AoD specs, $F_{\max}$, $\omega_{\mathrm{TT}}$, tolerances $\varepsilon_\tau = 10^{-3}\ \mathrm{ms}$, $L_{\max}$.
+\STATE \textbf{CUC Offline:} Tabulate $J_i^*(T_m,\vartheta)$ and $\vartheta_i^{\max}(T_m)$ via dual-LMI SDP \eqref{eq:sdp_sub}--\eqref{eq:value_curve}.
+\STATE \textbf{CNC Independent Warm Start:} Generate internal greedy-short-period, nominal-CPU, and max-cap period seeds; solve fixed-period Stage-A/B packings to initialize incumbent $(\Xi^{\mathrm{inc}}, J^{\mathrm{inc}})$ and $(b^{(0)}, \tau^{(0)})$; set $\lambda^{(0)} = 0, \mu^{(0)} = 0$.
+\FOR{$\ell = 1, 2, \dots, L_{\max}$}
+    \STATE \textbf{CUC Parallel Step:} Each loop $i \in \mathcal{N}$ updates $(\hat{b}_i^{(\ell)}, \vartheta_i^{(\ell)})$ in closed form via \eqref{eq:cuc_step}--\eqref{eq:cuc_vertex}.
+    \STATE \textbf{CNC Two-Stage MISOCP:} Solve \eqref{eq:cnc_step} via Stage-A HiGHS outer-approximation MILP (or locked-integer SOCP once $b^{(\ell-1)} = \hat{b}^{(\ell)}$ holds for $\ell \ge 5$) and Stage-B Clarabel exact SOCP polishing for $(b^{(\ell)}, \Xi^{(\ell)})$.
+    \IF{$\Xi^{(\ell)}$ is feasible and $\sum_i F_i^{\mathrm{C}}(b_i^{(\ell)}, \tau_i^{(\ell)}) + F^{\mathrm{N}}(b^{(\ell)}, f^{(\ell)}) < J^{\mathrm{inc}}$}
+        \STATE Update incumbent $\Xi^{\mathrm{inc}} \leftarrow \Xi^{(\ell)}$ and $J^{\mathrm{inc}}$.
+    \ENDIF
+    \STATE \textbf{Dual Update:} $r_\tau^{(\ell)} = \max_i |\tau_i^{(\ell)} - \vartheta_i^{(\ell)}|$, $r_b^{(\ell)} = \sum_i \mathbb{I}(b_i^{(\ell)} \neq \hat{b}_i^{(\ell)})$; update $\lambda_i^{(\ell)} \leftarrow \lambda_i^{(\ell-1)} + \rho(\tau_i^{(\ell)} - \vartheta_i^{(\ell)})$, $\mu_i^{(\ell)} \leftarrow \mu_i^{(\ell-1)} + \rho_b(b_i^{(\ell)} - \hat{b}_i^{(\ell)})$.
+    \STATE \textbf{Stopping \& Penalty:} \textbf{break} if $r_\tau \le \varepsilon_\tau$ and $r_b = 0$ for 2 consecutive rounds; else scale $(\rho, \rho_b) \leftarrow (\min(1.65\rho, 35), \min(1.55\rho_b, 4))$ when residual stalls.
+\ENDFOR
+\STATE \textbf{Exact Refinement \& Certificate Audit:} Re-solve SDP \eqref{eq:sdp_sub} at $(T_i^*, \tau_i^*)$ for $K_i^* = [K_{x,i}^*, K_{u,i}^*]$ and $P_i^* = (\Sigma_i^*)^{-1}$; verify $\lambda_{\min}(P_i^*) > 0$, $\lambda_{\max}(\mathcal{A}_{\mathrm{cl},i}^\top P_i^* \mathcal{A}_{\mathrm{cl},i} - \gamma_i^2 P_i^*) \le 10^{-7}\max(1,\|P_i^*\|_\infty)$, and GCL zero-overlap across $\mathcal{E}$.
+\RETURN Certified co-configuration $(T^*, K^*, f^*, \mathrm{GCL}, \tau^*, P^*)$.
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Two-Stage CNC MISOCP and Theoretical Guarantees}
+Using $b_{i,m}^2 = b_{i,m}$ to linearize $\|b_i - \hat{b}_i\|_2^2$, the CNC subproblem reads
+\begin{align}
+\label{eq:cnc_step}
+(b^{(\ell)}, \Xi^{(\ell)}) &= \arg\min_{b, \Xi} \sum_{i=1}^{N} \Bigg[ F_i^{\mathrm{N}}(b_i, f_i) + \lambda_i^{(\ell-1)} \tau_i + \frac{\rho}{2}\big(\tau_i - \vartheta_i^{(\ell)}\big)^2 \nonumber \\[-4pt]
+&\quad + \sum_{m=1}^{M} \left( \mu_{i,m}^{(\ell-1)} + \frac{\rho_b}{2}\big(1 - 2\hat{b}_{i,m}^{(\ell)}\big) \right) b_{i,m} \Bigg] \quad \text{s.t. (C2)--(C5)}.
+\end{align}
+Following polyhedral mixed-integer conic outer-approximation principles \cite{lubin2018polyhedral}, \eqref{eq:cnc_step} is solved in two stages so that commercial-free MILP and conic solvers cooperate without branch-and-bound cone slowdown. In \emph{Stage~A}, the hyperbola $t_i^{\mathrm{c}} \ge c_i / f_i$ is outer-approximated across 12 geometrically spaced knots $\hat{f}_r \in [f^{\min}, f^{\mathrm{core}}]$ ($r = 1,\dots,12$) with safety factor $c_{i,\mathrm{safe}} = 1.002 c_i$:
+\begin{equation}
+\label{eq:stage_a_oa}
+t_i^{\mathrm{c}} \ge \frac{2 c_{i,\mathrm{safe}}}{\hat{f}_r} - \frac{c_{i,\mathrm{safe}}}{\hat{f}_r^2} f_i, \qquad r = 1,\dots,12,
+\end{equation}
+while $(\tau_i - \vartheta_i^{(\ell)})^2$ is lower-bounded by an 11-knot supporting-hyperplane epigraph via \eqref{eq:stage_a_oa} style tangents, allowing HiGHS \cite{huangfu2018highs} to solve a pure MILP and lock discrete tuple $(b_i, n_{uv}^e, n_{u,\mathrm{BE}}^e)$. In \emph{Stage~B}, fixing these integers collapses \eqref{eq:korst_bigm} into exact constant-$\gcd$ linear inequalities without Big-M slack, and Clarabel's primal-dual interior-point solver \cite{goulart2024clarabel} optimizes continuous $(f, t^{\mathrm{c}}, a, o^{\mathrm{up}}, o^{\mathrm{dn}}, \tau)$ over exact rotated cones \eqref{eq:cpu_soc} and exact quadratic consensus penalties to $< 10^{-11}$ KKT residual. To ensure unbiased comparisons, Algorithm~\ref{alg:admm} constructs strictly self-contained warm-start period candidates inside the CNC (greedy $1\ \mathrm{ms}$ robot promotions under $\{0.95, 0.92, 0.86\} F_{\max}$ budgets, a nominal equal-CPU seed, and a maximum-delay-cap seed) enforced by runtime isolation assertions. Once integer period consensus stabilizes ($b^{(\ell-1)} = \hat{b}^{(\ell)}$ for $\ell \ge 5$), GCL integer orderings are locked and subsequent CNC updates execute solely as $0.01\ \mathrm{s}$ Clarabel SOCPs until continuous delay residual $r_\tau^{(\ell)}$ drops below $\varepsilon_\tau = 1\ \mu\mathrm{s}$.
+
+At consensus ($\tau_i^* = \vartheta_i^*, b_i^* = \hat{b}_i^*$), first-order optimality of \eqref{eq:cuc_step} and \eqref{eq:cnc_step} gives
+\begin{equation}
+\label{eq:dual_price}
+\lambda_i^* = \frac{w_{\mathrm{app}}}{\Gamma_i^{\mathrm{app}}} \frac{\partial J_i^*(T_i^*, \vartheta_i^*)}{\partial \vartheta_i} = -\frac{\partial F^{\mathrm{N}}}{\partial \tau_i},
+\end{equation}
+interpreting $\lambda_i^*$ in \eqref{eq:dual_price} as the cross-layer shadow price equilibrating marginal control-error sensitivity with marginal compute-and-gate congestion. Although nonconvex mixed-integer ADMM lacks universal global-optimality guarantees \cite{boyd2011admm,diamond2018nonconvex}, Proposition~\ref{prop:incumbent} guarantees certified physical validity and non-inferiority over sequential design.
+
+\begin{proposition}[Certified Validity and Dominance Over \texttt{B1}]
+\label{prop:incumbent}
+Any feasible output of Algorithm~\ref{alg:admm} satisfies rotated SOC \eqref{eq:cpu_soc}, zero geometric GCL overlap across $\mathcal{E}$, all AoD bounds, and $\mathcal{A}_{\mathrm{cl},i}^\top P_i^* \mathcal{A}_{\mathrm{cl},i} \preceq \gamma_i^2 P_i^*$ ($P_i^* \succ 0$), with objective no worse than \texttt{B1} whenever \texttt{B1} is AoD-feasible.
+\end{proposition}
+\begin{IEEEproof}
+Line~2 evaluates the fixed-period equal-CPU seed under $J_i^* \le J_i(\cdot; K_i^{\mathrm{fix}})$, Line~7 updates $J^{\mathrm{inc}}$ monotonically, and Line~12 enforces exact SDP eigenvalue and zero-overlap audits.
+\end{IEEEproof}
+
+\section{Performance Evaluation}
+\label{sec:eval}
+
+\subsection{Experimental Setup, Heterogeneous Plants, and Baselines}
+Evaluations cover two IEC/IEEE 60802 workshop tiers \cite{iecieee60802}: (i) a \emph{5-switch aggregation benchmark} (\texttt{CELL1}--\texttt{CELL4} routed via $100\ \mathrm{Mbps}$ switches \texttt{SW1}--\texttt{SW4} to core \texttt{SW5} and $1\ \mathrm{Gbps}$ trunk \texttt{SW5}$\leftrightarrow$\texttt{EDGE}; $18$ directed links, $6$--$10$ RT hops, where $100\ \mathrm{Mbps}$ links have $d_{\mathrm{prop}}=0.5\ \mu\mathrm{s}, d_{\mathrm{sw}}=3.5\ \mu\mathrm{s}, \delta_{\mathrm{sync}}=1.6\ \mu\mathrm{s}$ and $1\ \mathrm{Gbps}$ links have $d_{\mathrm{prop}}=0.5\ \mu\mathrm{s}, d_{\mathrm{sw}}=2.5\ \mu\mathrm{s}, \delta_{\mathrm{sync}}=8.0\ \mu\mathrm{s}$); and (ii) \emph{parameterized multi-zone hierarchical trees} scaling across $S \in \{5, 9, 13, 17\}$ switches ($Z \in \{1, 2, 3, 4\}$ zones, $|E| \in \{18, 34, 50, 66\}$ directed links, $6$--$14$ RT hops). Loops follow $\dot{x}_{1,i} = x_{2,i}$, $\dot{x}_{2,i} = (-x_{2,i} + u_i)/\tau_{v,i} + w_{v,i}(t)$ drawn from Table~\ref{tab:plants}, with $\mathcal{T} = \{1, 2, 4\}\ \mathrm{ms}$, $\omega_{\mathrm{TT}} = 30\%$ ($T_{\mathrm{BE}} = 0.5\ \mathrm{ms}$, $w_{\mathrm{BE}} = 0.35\ \mathrm{ms}$), $\delta_{\mathrm{sen}} = \delta_{\mathrm{act}} = 5\ \mu\mathrm{s}$, $\delta_{\mathrm{vm}} = 10\ \mu\mathrm{s}$, $\delta_{\mathrm{guard}} = 20\ \mu\mathrm{s}$ ($35\ \mu\mathrm{s}$ unified in multi-switch tests), $f^{\min} = 0.12\ \mathrm{core}$, and $(w_{\mathrm{app}}, w_{\mathrm{cpu}}, w_{\mathrm{net}}) = (1.0, 0.35, 0.35)$.
+
+\begin{table*}[!t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.8pt}
+\caption{Physical Dynamics, AoD SLA Contracts, Compute/Payload Workloads, and Delay Caps of the Three Heterogeneous Plant Classes}
+\label{tab:plants}
+\renewcommand{\arraystretch}{1.14}
+\begin{tabular}{lcccccccc}
+\toprule
+\textbf{Plant Class (ID)} & $\tau_v$ ($\mathrm{ms}$) & Noise PSD $q$ & Tolerance $\epsilon_i^{\mathrm{tol}}$ ($3\sigma$) & Decay $\chi_i$ ($\mathrm{s}^{-1}$) & Max RMS $\bar{u}_i$ ($\mathrm{mm/s}$) & WCET $c_i$ ($\mathrm{ms\cdot core}$) & Payload $L_i$ ($\mathrm{B}$) & $\vartheta_i^{\max}(1 / 2 / 4\ \mathrm{ms})$ ($\mathrm{ms}$) \\
+\midrule
+High-Precision Linear Servo (\texttt{SERVO\_FAST}) & $5.0$ & $10.0$ & $20\ \mu\mathrm{m}$ & $20$ & $300$ & $0.18$ & $128$ & $0.980$ / $0.462$ / Infeas. \\
+Collaborative Robot Joint (\texttt{ROBOT\_MED}) & $7.5$ & $6.0$ & $32\ \mu\mathrm{m}$ & $15$ & $280$ & $0.28$ & $192$ & $0.980$ / $1.980$ / $0.384$ \\
+Flexible Conveyor Guide (\texttt{GUIDE\_SLOW}) & $12.0$ & $3.2$ & $75\ \mu\mathrm{m}$ & $10$ & $240$ & $0.34$ & $224$ & $0.980$ / $1.980$ / $3.980$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Five schemes are timed end-to-end (including warm start, MILP/SOCP solving, SDP refinement, and GCL audit) in Python~3.13 (CVXPY~1.9.4, HiGHS~1.16.1, Clarabel~0.11.1) on an Apple ARM64 workstation: (1) \texttt{B1\_Serial} (fixed $1\ \mathrm{ms}$ servo / $2\ \mathrm{ms}$ robot-guide periods, fixed gains $K_i^{\mathrm{fix}}$ tuned at $0.45 T_i$, equal CPU $F_{\max}/N$, GCL packed within $[\tau_{i,\mathrm{lo}}^{\mathrm{fix}}, \tau_{i,\mathrm{hi}}^{\mathrm{fix}}]$); (2) \texttt{B2\_NetComp} (2D compute--TSN MISOCP over 14-segment convex U-curves of $K_i^{\mathrm{fix}}$, matching Barzegaran \& Pop \cite{barzegaran2021fogtsn}); (3) \texttt{B3\_CommCtrl} (dual-consensus ADMM over $(T_i, K_i, \mathrm{GCL})$ under equal CPU $F_{\max}/N$); (4) \texttt{B4\_NoKu} (3D ADMM ablation enforcing $K_{u,i}=0$); and (5) \texttt{Proposed\_3D} (Algorithm~\ref{alg:admm}, with runtime assertions blocking external baseline warm-starts).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig2_capacity_and_cost.pdf}
+\caption{Admission capacity and objective scaling on the 5-switch benchmark. (a) Maximum admitted control loops $N_{\max}$ across $F_{\max} \in \{1.6, 2.2, 2.8, 3.4\}\ \mathrm{cores}$ ($\omega_{\mathrm{TT}} = 30\%$). (b) Joint objective cost $J$ versus concurrent loop count $N \in \{4,\dots,14\}$ at $F_{\max} = 2.6\ \mathrm{cores}$.}
+\label{fig:cap_cost}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig3_cost_breakdown_and_margin.pdf}
+\caption{Objective decomposition and AoD safety margin. (a) Stacked breakdown of $J_{\mathrm{ctrl}}$, $J_{\mathrm{cpu}}$, and $J_{\mathrm{net}}$ at $N=6$ and $N=8$ ($F_{\max} = 3.4\ \mathrm{cores}$). (b) Worst-loop steady-state error-to-tolerance ratio $\max_i(3\sigma_i/\epsilon_i^{\mathrm{tol}})$ versus $N$ ($F_{\max} = 2.6\ \mathrm{cores}$).}
+\label{fig:breakdown_margin}
+\end{figure*}
+
+\subsection{Admission Capacity, Bottleneck Transition, and Cost Breakdown}
+In Fig.~\ref{fig:cap_cost}(a), \texttt{Proposed\_3D} admits $N_{\max} \in \{9, 12, 14, 15\}$ concurrent loops across $F_{\max} \in \{1.6, 2.2, 2.8, 3.4\}\ \mathrm{cores}$, representing $2.50\times$--$3.00\times$ the capacity of sequential \texttt{B1} ($3, 4, 5, 6$), $1.88\times$--$3.00\times$ of fixed-gain 2D \texttt{B2} ($3, 5, 6, 8$), $1.67\times$--$2.00\times$ of static-feedback \texttt{B4} ($5, 6, 7, 9$), and $+2$ to $+3$ loops over equal-CPU \texttt{B3} ($7, 10, 12, 13$). In \texttt{B1} and \texttt{B2}, pre-tuned controllers $K_i^{\mathrm{fix}}(0.45 T_i)$ confine $1\ \mathrm{ms}$ servo loops to a narrow admissible delay window around $0.45\ \mathrm{ms}$, forcing excessive CPU reservation even on low-hop paths; removing previous-input memory in \texttt{B4} ($K_{u,i}=0$) likewise reintroduces block-diagonal LMI conservatism and halves servo delay caps. At $F_{\max} = 3.4\ \mathrm{cores}$, our $N_{\max}=15$ witness consumes $3.340\ \mathrm{cores}$ and $17.52\%$ trunk TT bandwidth with all $15$ certificates $P_i^* \succ 0$ and zero GCL overlaps verified. Notably, while admitted capacity climbs rapidly from $1.6$ to $2.8\ \mathrm{cores}$ ($9 \to 12 \to 14$), adding another $0.6\ \mathrm{core}$ at $3.4\ \mathrm{cores}$ yields only $+1$ loop ($14 \to 15$). To diagnose this plateau, we run a controlled quota-sensitivity test relaxing $\omega_{\mathrm{TT}}$ from $30\%$ ($150\ \mu\mathrm{s}$ TT window per $500\ \mu\mathrm{s}$ BE cycle) to $35\%$ ($175\ \mu\mathrm{s}$ TT window): even $F_{\max} = 2.8\ \mathrm{cores}$ immediately admits $N = 15$ loops ($15.26\%$ trunk duty cycle), confirming that around $N = 14$--$15$ the system bottleneck transitions from edge CPU capacity to no-wait multi-hop GCL sub-window packing on bottleneck trunk \texttt{SW4}$\rightarrow$\texttt{SW5}.
+
+In Fig.~\ref{fig:breakdown_margin}(a) ($F_{\max}=3.4\ \mathrm{cores}$), at $N=6$ \texttt{Proposed\_3D} reduces control-error cost $J_{\mathrm{ctrl}}$ by $55.7\%$--$56.5\%$ ($0.6805$ vs. $1.5353$--$1.5651$ for \texttt{B1}/\texttt{B2}/\texttt{B4}) by matching $K_i^*$ to realized $\tau_i^*$ and promoting delay-sensitive robot loops to $1\ \mathrm{ms}$; at $N=8$, \texttt{B1} becomes AoD-infeasible while \texttt{Proposed\_3D} lowers total cost $J$ to $1.9281$ ($51.46\%$ worst tolerance ratio) compared with $3.1491$ (\texttt{B2}), $2.4369$ (\texttt{B3}), and $3.7763$ (\texttt{B4}). Across $F_{\max}=2.6\ \mathrm{cores}$ in Figs.~\ref{fig:cap_cost}(b) and \ref{fig:breakdown_margin}(b), \texttt{Proposed\_3D} cuts $J$ by $21.36\%$ relative to \texttt{B3} at $N=10$ ($3.5949$ vs. $4.5715$) and remains uniquely feasible at $N=12, 14$ while maintaining worst-loop $3\sigma$ ratios safely below unity ($87.66\%$ and $87.64\%$).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.93\textwidth]{figures/fig4_closed_loop_aod.pdf}
+\caption{Packet-level IEEE 802.1Qbv and $10\ \mu\mathrm{s}$ continuous-time servo verification ($N=8$, $F_{\max}=3.4\ \mathrm{cores}$). (a) Empirical $3\sigma$ tolerance occupancy across 10 seeds (\texttt{2026..2035}, mean $\pm$ sample SD; broken bars indicate unstable \texttt{B1}). (b) Perturbation trajectory of \texttt{L02} comparing \texttt{Proposed\_3D} against fixed gain $K(0.45T)$ and disabled $\mathrm{Q0}$ guard band.}
+\label{fig:closed_loop}
+\end{figure*}
+
+\begin{table*}[!t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{5.0pt}
+\caption{Packet-Level IEEE 802.1Qbv + Continuous-Time Physical Servo Closed-Loop Results Across 10 Independent Seeds ($N=8$, $F_{\max}=3.4\ \mathrm{cores}$, $50$ Runs Total, Mean $\pm$ Sample SD)}
+\label{tab:sim_n8}
+\renewcommand{\arraystretch}{1.13}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Scheme} & \textbf{AoD Admitted} & \textbf{Max TT Jitter ($\mu\mathrm{s}$)} & \textbf{Servo Worst (\%)} & \textbf{Robot Worst (\%)} & \textbf{Guide Worst (\%)} & \textbf{System Worst Loop (\%)} \\
+\midrule
+\texttt{B1\_Serial} (Pure TSN GCL) & No & $0.0000 \pm 0.0000$ & $(2.432 \pm 0.009)\times 10^6$ & $66.83 \pm 0.76$ & $(4.667 \pm 0.025)\times 10^5$ & $(2.432 \pm 0.009)\times 10^6$ (Unstable) \\
+\texttt{B2\_NetComp} (2D Fog--TSN) & Yes & $0.0000 \pm 0.0000$ & $54.77 \pm 0.96$ & $69.99 \pm 0.62$ & $23.75 \pm 0.48$ & $69.99 \pm 0.62$ \\
+\texttt{B3\_CommCtrl} (Equal CPU) & Yes & $0.0000 \pm 0.0000$ & $70.32 \pm 0.82$ & $41.94 \pm 0.58$ & $27.44 \pm 0.54$ & $70.32 \pm 0.82$ \\
+\texttt{B4\_NoKu} (Static $K_u=0$) & Yes & $0.0000 \pm 0.0000$ & $74.98 \pm 1.10$ & $64.42 \pm 0.98$ & $43.96 \pm 1.30$ & $74.98 \pm 1.10$ \\
+\textbf{\texttt{Proposed\_3D}} & \textbf{Yes} & $\mathbf{0.0000 \pm 0.0000}$ & $\mathbf{49.56 \pm 0.53}$ & $\mathbf{43.73 \pm 0.48}$ & $\mathbf{39.39 \pm 1.03}$ & $\mathbf{49.56 \pm 0.53}$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Packet-Level 802.1Qbv and Continuous-Time Servo Verification}
+Synthesized schedules are tested in an independent discrete-event 802.1Qbv port simulator (strict $\mathrm{Q7} > \mathrm{Q0}$ FIFO dequeuing without loop-ID awareness) coupled to a $\Delta t = 10\ \mu\mathrm{s}$ exact SDE plant integrator under $500$--$1500\ \mathrm{B}$ Poisson BE bursts (mean inter-arrival $0.35\ \mathrm{ms}$ on all links) and uniform vPLC runtime jitter $[0.55, 1.0] \times c_i / f_i^*$. For AoD-infeasible \texttt{B1} at $N=8, F_{\max}=3.4$, we run a minimum-delay pure-TSN GCL with $K_i^{\mathrm{fix}}(0.45 T_i)$. Across $n=10$ seeds (\texttt{2026..2035}, $3200\ \mathrm{ms}$/run, $200\ \mathrm{ms}$ warmup excluded; Table~\ref{tab:sim_n8}, Fig.~\ref{fig:closed_loop}(a)), every scheme experiences \emph{zero TT jitter} ($< 6\times 10^{-10}\ \mu\mathrm{s}$), yet \texttt{B1} diverges violently ($(2.432 \pm 0.009)\times 10^6\%$), proving that transport determinism alone does not guarantee closed-loop stability. \texttt{Proposed\_3D} achieves balanced tracking with $49.56\% \pm 0.53\%$ worst-loop occupancy (two seeds slightly above $50\%$ at $\le 50.4\%$, leaving $\approx 50\%$ safety margin), outperforming \texttt{B2} ($69.99\%$), \texttt{B3} ($70.32\%$), and \texttt{B4} ($74.98\%$). In the $N=8, F_{\max}=3.2$ audit ($175{,}991$ TT packets, $53{,}588$ guard-band blocks), sampled $3\sigma$ errors match Lyapunov theory within $0.01\%$--$2.64\%$, while counterfactual traces on \texttt{L02} in Fig.~\ref{fig:closed_loop}(b) confirm rapid divergence if either matched gain $K_2^*$ or the $\mathrm{Q0}$ look-ahead guard band is removed.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig5_admm_convergence_and_gap.pdf}
+\caption{Dual-consensus ADMM convergence and centralized benchmark comparison ($F_{\max} = 3.2\ \mathrm{cores}$). (a) Delay residual $\max_i |\tau_i - \vartheta_i|$ trajectories. (b) Objective comparison against the 32-segment PWL centralized approximation on $N \in \{4, 6, 8\}$.}
+\label{fig:admm_conv}
+\end{figure*}
+
+\begin{table*}[!t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.4pt}
+\caption{Comparison Between 32-Segment PWL Centralized Reference (60 s MILP Limit) and Proposed CUC--CNC Dual-Consensus ADMM ($F_{\max} = 3.2\ \mathrm{cores}$, $\omega_{\mathrm{TT}} = 30\%$)}
+\label{tab:admm_vs_global}
+\renewcommand{\arraystretch}{1.13}
+\begin{tabular}{ccccccccc}
+\toprule
+\textbf{Loops $N$} & \textbf{32-Seg. Centralized $J$} & \textbf{Centralized Time (Status)} & \textbf{Proposed ADMM $J$} & \textbf{ADMM Time (Iters)} & \textbf{Signed Gap (\%)} & \textbf{Final $r_\tau$ ($\mu\mathrm{s}$)} & \textbf{Final $r_b$} & \textbf{Converged} \\
+\midrule
+$4$ & $1.00256$ & $0.57\ \mathrm{s}$ (Optimal, gap $0.002\%$) & $1.00259$ & $5.38\ \mathrm{s}$ ($10$) & $+0.0038\%$ & $0.27$ & $0$ & Yes \\
+$6$ & $1.34316$ & $2.11\ \mathrm{s}$ (Optimal, gap $0.007\%$) & $1.34581$ & $8.91\ \mathrm{s}$ ($9$) & $+0.1974\%$ & $<0.01$ & $0$ & Yes \\
+$8$ & $1.97553$ & $2.35\ \mathrm{s}$ (Optimal, gap $0.000\%$) & $1.97560$ & $18.50\ \mathrm{s}$ ($8$) & $+0.0034\%$ & $0.76$ & $0$ & Yes \\
+$10$ & $2.78966$ & $61.38\ \mathrm{s}$ (Time-limited, gap $2.34\%$) & $2.90361$ & $\mathbf{30.26\ \mathrm{s}}$ ($13$) & $+4.0849\%$ & $<0.01$ & $0$ & Yes \\
+$12$ & $3.37405$ & $61.80\ \mathrm{s}$ (Time-limited, gap $2.13\%$) & $3.87420$ & $68.14\ \mathrm{s}$ ($15$) & $+14.8235\%$ & $2.38$ & $0$ & Period-locked \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{ADMM Convergence, Centralized Gap, and Asymmetric Tilting}
+Fig.~\ref{fig:admm_conv} and Table~\ref{tab:admm_vs_global} compare ADMM against a monolithic 32-segment PWL centralized approximation ($60\ \mathrm{s}$ MILP cap plus same-segment Clarabel SOCP polishing, constructed with a 65-knot secant inner-approximation of $c_i / f_i$ so every MILP integer schedule remains strictly cone-feasible; this serves as an approximate centralized reference rather than a nonconvex global-optimality proof). On $N \in \{4, 6, 8\}$, ADMM converges in $8$--$10$ rounds ($r_\tau \le 0.76\ \mu\mathrm{s}$, $r_b = 0$) with small positive gaps of $+0.0038\%$, $+0.1974\%$, and $+0.0034\%$. While monolithic branch-and-bound finishes faster at $N \le 8$ (where ADMM's primary role is preserving IEEE 802.1Qcc CUC/CNC model privacy rather than accelerating small MILPs), centralized complexity explodes once $32 M N$ PWL segment binaries compound with pairwise Korst integers: at $N=10$, the centralized solver hits the $60\ \mathrm{s}$ cap ($61.38\ \mathrm{s}$, $2.34\%$ internal MILP gap), whereas ADMM converges in $30.26\ \mathrm{s}$ ($2.03\times$ faster, $+4.0849\%$ gap). At $N=12$, nonconvex mixed-integer ADMM locks period consensus ($r_b=0, r_\tau=2.38\ \mu\mathrm{s}$) at a $+14.8235\%$ local-equilibrium gap while certifying all 12 loops ($P_i^* \succ 0$). Fig.~\ref{fig:alloc_gcl} illustrates cross-layer resource tilting at $N=8, F_{\max}=3.2$: large-inertia guide axes demote to $T=2\ \mathrm{ms}$ ($0.19$--$0.20\ \mathrm{core}$), freeing CPU capacity for $1\ \mathrm{ms}$ servos ($0.57$--$0.58\ \mathrm{core}$) and robots ($0.35$--$0.38\ \mathrm{core}$), while complementary NIC holding ($78.0\ \mu\mathrm{s}$ mean) absorbs $140.1\ \mu\mathrm{s}$ execution variance on \texttt{L01} to pin $\tau_1^* = 431.7\ \mu\mathrm{s}$ with $0.00\ \mu\mathrm{s}$ jitter.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.93\textwidth]{figures/fig6_resource_and_gcl.pdf}
+\caption{Cross-layer resource allocation and microsecond gate de-jittering ($N=8$, $F_{\max}=3.2\ \mathrm{cores}$). (a) Asymmetric CPU quota tilting and harmonic period stratification versus equal CPU ($0.40\ \mathrm{core}$). (b) Trunk GCL sub-cycle $t \in [0, 500]\ \mu\mathrm{s}$ (top) and 6-cycle complementary NIC gate-hold de-jittering of \texttt{L01} (bottom).}
+\label{fig:alloc_gcl}
+\end{figure*}
+
+\begin{table*}[!t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.8pt}
+\caption{Multi-Switch Topology Scalability Across $S \in \{5, 9, 13, 17\}$ Switches ($N=12$ Heterogeneous Loops, $F_{\max}=3.40\ \mathrm{cores}$, $\omega_{\mathrm{TT}}=30\%$) and $S=17$ Packet-Level Closed-Loop Audit}
+\label{tab:scalability}
+\renewcommand{\arraystretch}{1.13}
+\begin{tabular}{cccccccccc}
+\toprule
+\textbf{Switches $S$} & \textbf{RT Hops} & \textbf{\texttt{B1} / \texttt{B2} / \texttt{B4}} & \multicolumn{2}{c}{\textbf{\texttt{B3\_CommCtrl} (Equal CPU $0.283\ \mathrm{core}$)}} & \multicolumn{5}{c}{\textbf{\texttt{Proposed\_3D} (CUC--CNC Dual-Consensus ADMM)}} \\
+\cmidrule(lr){4-5} \cmidrule(lr){6-10}
+\textbf{(Links $|E|$)} & \textbf{(Min/Mean/Max)} & \textbf{Feasible} & \textbf{Cost $J$ ($J_{\mathrm{ctrl}}$)} & \textbf{Worst Tol. / Time} & \textbf{Cost $J$ ($J_{\mathrm{ctrl}}$)} & \textbf{Worst Tol.} & \textbf{Max Link TT} & \textbf{Iters ($r_\tau, r_b$)} & \textbf{Time / Cert.} \\
+\midrule
+$S = 5$ ($18$) & $6 / 8.00 / 10$ & $0/3$ (Infeas.) & $5.5867$ ($4.8840$) & $84.08\%$ / $5.31\ \mathrm{s}$ & $\mathbf{4.0279}$ ($3.2835$) & $\mathbf{70.47\%}$ & $16.46\%$ & $20$ ($0.00\ \mu\mathrm{s}, 0$) & $58.05\ \mathrm{s}$ ($12/12$) \\
+$S = 9$ ($34$) & $6 / 9.00 / 12$ & $0/3$ (Infeas.) & $5.4974$ ($4.7390$) & $83.26\%$ / $12.30\ \mathrm{s}$ & $\mathbf{5.0402}$ ($4.2818$) & $\mathbf{82.93\%}$ & $14.46\%$ & $17$ ($0.00\ \mu\mathrm{s}, 0$) & $82.99\ \mathrm{s}$ ($12/12$) \\
+$S = 13$ ($50$) & $6 / 9.50 / 14$ & $0/3$ (Infeas.) & \multicolumn{2}{c}{Infeasible ($14$-hop servo deadline)} & $\mathbf{5.3218}$ ($4.5425$) & $\mathbf{83.80\%}$ & $14.46\%$ & $22$ ($0.25\ \mu\mathrm{s}, 0$) & $75.04\ \mathrm{s}$ ($12/12$) \\
+$S = 17$ ($66$) & $6 / 10.50 / 14$ & $0/3$ (Infeas.) & \multicolumn{2}{c}{Infeasible ($14$-hop servo deadline)} & $\mathbf{5.0552}$ ($4.2034$) & $\mathbf{84.44\%}$ & $15.46\%$ & $15$ ($0.70\ \mu\mathrm{s}, 0$) & $81.59\ \mathrm{s}$ ($12/12$) \\
+\midrule
+\multicolumn{10}{l}{\textbf{$S = 17$ ($66$ Directed Links) 10-Seed Packet-Level 802.1Qbv + $10\ \mu\mathrm{s}$ Continuous Servo Verification (\texttt{seed=2026..2035}, $3.2\ \mathrm{s}$/seed, $500$--$1500\ \mathrm{B}$ BE):}} \\
+\multicolumn{10}{l}{AoD Pass Rate: $\mathbf{10/10\ \mathrm{seeds}}$ ($278{,}366$ TT pkts \& $603{,}364 \pm 847$ BE pkts/seed; $109{,}434 \pm 543$ guard-band blocks) \quad $|$ \quad Max TT Jitter: $\mathbf{0.000 \pm 0.000\ \mu\mathrm{s}}$ ($4.55\times 10^{-10}\ \mu\mathrm{s}$)} \\
+\multicolumn{10}{l}{Empirical Continuous $3\sigma$ Occupancy: Worst Loop $\mathbf{85.10\% \pm 1.09\%}$ (Sampled $3\sigma$: $84.96\% \pm 0.80\%$ vs. Theory $84.44\%$) $|$ Mean $57.28\% \pm 0.18\%$ $|$ Servo/Robot/Guide Max: $78.21\% / 85.10\% / 33.17\%$} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Multi-Switch Topology Scalability ($S = 5 \to 17$ Switches)}
+Table~\ref{tab:scalability} evaluates multi-zone scalability across $S = 4Z + 1 \in \{5, 9, 13, 17\}$ switches ($Z \in \{1, 2, 3, 4\}$ IEC/IEEE 60802 workshop zones, where each zone aggregates three $100\ \mathrm{Mbps}$ station switches into a zone switch connected to core switch \texttt{SW\_CORE} and $1\ \mathrm{Gbps}$ trunk \texttt{SW\_CORE}$\leftrightarrow$\texttt{EDGE}, spanning $|E| = 16Z + 2 \in \{18, 34, 50, 66\}$ directed links and $6$--$14$ RT hops) under $N = 12$ heterogeneous loops ($4$ per plant class), $F_{\max} = 3.40\ \mathrm{cores}$, $\omega_{\mathrm{TT}} = 30\%$, $\delta_{\mathrm{guard}} = 35\ \mu\mathrm{s}$, and $35\ \mu\mathrm{s}$/tier BE phase staggering. Practical $1\ \mathrm{ms}$ edge control scales horizontally across multi-branch workshop trees ($6$--$14$ RT hops, aligned with the 2--20 switch industrial benchmarks in \cite{lu2023aoi,barzegaran2021fogtsn}), whereas a 17-switch serial daisy-chain ($\approx 650\ \mu\mathrm{s}$ pure wire transit) would physically exhaust a $1\ \mathrm{ms}$ servo cycle before compute. Table~\ref{tab:scalability} establishes three key findings: (i) \emph{deep-hop baseline elimination}: \texttt{B1}/\texttt{B2}/\texttt{B4} fail at all four scales ($N_{\max} \le 9$), while equal-CPU \texttt{B3} ($0.2833\ \mathrm{core}$/loop) survives at $S=5, 9$ ($10$--$12$ max RT hops) but collapses at $S=13, 17$ where 14-hop servos incur $271.2\ \mu\mathrm{s}$ wire transit and require $f_i \ge 0.434\ \mathrm{core}$ to reach the downlink gate sub-window before cycle expiry; (ii) \emph{spatial hop-aware CPU tilting}: on $S=17$, \texttt{Proposed\_3D} tilts $f_{10}^* = 0.4708\ \mathrm{core}$ onto 14-hop far-zone servo \texttt{L10\_SERVO\_Z4\_C3} ($t_{10}^{\mathrm{c}} = 0.3823\ \mathrm{ms}, \tau_{10}^* = 0.6535\ \mathrm{ms}$, $59.92\%$ tolerance) versus only $0.2158\ \mathrm{core}$ on 6-hop near-zone \texttt{L01\_SERVO\_Z1\_C4}, maintaining smooth monotonic worst-loop bounds ($70.47\% \to 82.93\% \to 83.80\% \to 84.44\%$); and (iii) \emph{near-flat runtime and packet-level closed-loop fidelity}: across $3.67\times$ more links ($18 \to 66$), ADMM converges strictly ($r_\tau \le 0.70\ \mu\mathrm{s}, r_b = 0$) in $15$--$22$ rounds with runtime growing only $1.41\times$ ($58.05 \to 81.59\ \mathrm{s}$) thanks to no-wait offset elimination and branch-disjoint conflict graphs, while 10-seed packet-level simulation on $S=17$ confirms $10/10$ AoD compliance, $0.000\ \mu\mathrm{s}$ TT jitter across $278{,}366$ TT frames/seed (blocking $109{,}434 \pm 543$ colliding BE frames), and $85.10\% \pm 1.09\%$ continuous-time worst-loop $3\sigma$ occupancy (sampled $84.96\% \pm 0.80\%$ vs. $84.44\%$ theory).
+
+\section{Practical Deployment, Application Value, and Methodological Boundaries}
+\label{sec:deployment}
+
+\subsection{IEC/IEEE 60802 Commissioning Workflow and Engineering Value}
+In standard IEC/IEEE 60802 and IEEE 802.1Qcc brownfield or greenfield commissioning \cite{iecieee60802,ieee8021qcc}, the proposed solver integrates without modifying switch silicon or exposing proprietary mechanical models across organizational boundaries:
+\begin{enumerate}
+    \item \emph{Offline CUC Curve Encapsulation:} Drive vendors or control engineers run the $3\times 3$ dual-LMI SDP \eqref{eq:sdp_sub} locally inside the CUC ($< 0.4\ \mathrm{s}$) to cache 41-point value tables $J_i^*(T_m, \vartheta)$ and delay caps $\vartheta_i^{\max}(T_m)$. Plant matrices $(A_i, B_i, W_{c,i}, Q_i)$ and feedback gains $K_i^*$ never leave the CUC.
+    \item \emph{Lightweight CUC--CNC Consensus Negotiation:} Across 15--22 ADMM rounds ($5$--$83\ \mathrm{s}$ during deployment or recipe changeover), the CUC and CNC exchange only scalar timing targets, binary period indices, and dual shadow prices $(\vartheta_i, \hat{b}_i, \tau_i, b_i, \lambda_i, \mu_i)$, totaling $< 1.5\ \mathrm{KB}$ of Northbound/Southbound YANG payload.
+    \item \emph{Standards-Compliant Artifact Deployment:} Upon convergence and certificate audit, our exporter generates 100-ns-tick \texttt{tsnkit}-compatible configuration tables (\texttt{GCL.csv}, \texttt{OFFSET.csv}, \texttt{QUEUE.csv}, \texttt{ROUTE.csv}) \cite{xue2024tsnkit} for NETCONF/YANG switch provisioning. On the Linux \texttt{PREEMPT\_RT} edge host, CPU quota $f_i^*$ maps directly to \texttt{SCHED\_DEADLINE} runtime-to-period parameters ($\mathrm{runtime}_i = f_i^* P_{\mathrm{sched}}$), while sensor trigger $a_i^*$ and downlink gate-hold offset $o_{i,1}^{\mathrm{dn}*}$ program hardware LaunchTime (\texttt{SO\_TXTIME} / \texttt{ETF} qdisc) on IEEE 802.1AS-synchronized NICs.
+\end{enumerate}
+Quantitatively, replacing sequential commissioning (\texttt{B1}) or fixed-gain fog-TSN scheduling (\texttt{B2}) with 3D co-configuration increases admissible vPLC loop density by $67\%$--$150\%$ on existing $100\ \mathrm{Mbps}$ shop-floor links and 2--4 core edge servers, while eliminating costly field debugging of ``transport-valid yet phase-unstable'' servo oscillations.
+
+\subsection{Methodological Limitations and Applicability Boundaries}
+Four verified physical and algorithmic boundaries delineate the scope of the present static framework and motivate future extensions:
+\begin{enumerate}
+    \item \emph{No-Wait vs. Buffered TAS Trade-Off:} Enforcing source-buffered no-wait forwarding \eqref{eq:nowait_offsets} eliminates per-hop queuing binaries and keeps CNC runtime nearly flat up to $17$ switches ($66$ links), but foregoes intermediate switch buffering when trunk TT utilization approaches the $\omega_{\mathrm{TT}} = 30\%$ sub-window packing ceiling ($N \ge 15$). Selective store-and-forward relaxation on bottleneck aggregation trunks can recover additional packing degrees of freedom at higher MILP cost.
+    \item \emph{Hop-Depth Budget Under Sub-Millisecond Cycles:} On $100\ \mathrm{Mbps}$ access/aggregation links ($\approx 19$--$27\ \mu\mathrm{s}$ wire serialization and switching per hop), $1\ \mathrm{ms}$ isochronous edge control physically scales horizontally across multi-branch trees of $3$--$7$ one-way hops ($6$--$14$ RT hops) with tier-staggered BE windows ($\Delta o_{\mathrm{tier}} = 35\ \mu\mathrm{s}$), rather than $>15$-hop serial line topologies whose pure wire transit would consume most of a $1\ \mathrm{ms}$ period. Deeper factory backbones require $1\ \mathrm{Gbps}$ aggregation links ($< 5\ \mu\mathrm{s}$/hop) or relaxed base periods ($T_{\min} \ge 2\ \mathrm{ms}$).
+    \item \emph{Continuous-Time Intersample Brownian Ripple Near Boundary Delays:} Discrete sampled-data covariance $\Sigma_i^{\mathrm{ss}}$ evaluates tracking error at sampling instants $t_{i,k}$. Diagnostic runs on $S = 17$ reveal that if severe CPU scarcity pushes a $2\ \mathrm{ms}$ \texttt{ROBOT\_MED} loop to extreme boundary delay ($\tau_i \approx 1.97\ \mathrm{ms}$), uncompensated continuous disturbance accumulation across $[t_{i,k}, t_{i,k}+\tau_i)$ can inflate continuous-time $3\sigma$ error $\approx 20\%$--$25\%$ above sampled $3\sigma$. Enforcing $\delta_{\mathrm{guard}} \ge 35\ \mu\mathrm{s}$ (or embedding continuous-time integral cost weights) suppresses this intersample gap to $< 0.7\%$ ($85.10\%$ vs. $84.44\%$).
+    \item \emph{Static WCET Premise and Bridge to Dynamic Recourse:} Because $\mathcal{P}_{\mathrm{static}}$ operates at offline commissioning under deterministic WCET $c_i$ and fixed topology $\mathcal{G}$, runtime CPU thermal throttling, container interference, or transient burst overloads can violate \eqref{eq:causal_dn}. Crucially, the positive-definite Lyapunov decay certificates $P_i^* = (\Sigma_i^*)^{-1} \succ 0$ exported by Algorithm~\ref{alg:admm} provide rigorous control-Lyapunov-function anchors for lightweight online period/quota recourse without re-solving global multi-hop GCL MILPs at runtime.
+\end{enumerate}
+
+\section{Conclusion}
+\label{sec:conclusion}
+We presented an AoD static co-configuration framework unifying harmonic period selection, delay-compensating augmented state feedback, edge CPU rate quotas, and multi-hop IEEE 802.1Qbv GCLs. Downlink TAS gate de-jittering converts variable vPLC runtimes into a constant loop delay, enabling non-conservative dual-LMI SDP synthesis with certified decay matrices $P_i^* = (\Sigma_i^*)^{-1} \succ 0$, while IEEE 802.1Qcc-aligned CUC--CNC dual-consensus ADMM coordinates closed-form CUC lookups with two-stage HiGHS/Clarabel MISOCP solving without sharing internal domain models. Evaluations from 5 to 17 switches (18--66 links, 6--14 RT hops) verified $1.67\times$--$2.50\times$ higher loop capacity, $+0.0034\%$--$+0.1974\%$ centralized gaps at $N \le 8$, exclusive deep-hop survivability, zero TT jitter, and $85.10\% \pm 1.09\%$ continuous-time $3\sigma$ occupancy at $S=17$.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
