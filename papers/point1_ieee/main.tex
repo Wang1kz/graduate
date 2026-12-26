@@ -340,7 +340,8 @@ Offline, the CUC tabulates $J_i^*(T_m, \vartheta)$ on a 41-point delay grid ($< 
 \begin{align}
 \label{eq:cuc_step}
 (\hat{b}_i^{(\ell)}, \vartheta_i^{(\ell)}) &= \arg\min_{m,\, \vartheta \in \mathcal{D}_{i,m}} \Big\{ w_{\mathrm{app}} \frac{J_i^*(T_m, \vartheta)}{\Gamma_i^{\mathrm{app}}} - \lambda_i^{(\ell-1)} \vartheta \nonumber \\[-2pt]
-&\quad + \tfrac{\rho}{2}\big(\tau_i^{(\ell-1)} - \vartheta\big)^2 - \mu_{i,m}^{(\ell-1)} + \tfrac{\rho_b}{2}\big\|b_i^{(\ell-1)} - e_m\big\|_2^2 \Big\}.
+&\quad + \tfrac{\rho}{2}\big(\tau_i^{(\ell-1)} - \vartheta\big)^2 \nonumber \\[-2pt]
+&\quad - \mu_{i,m}^{(\ell-1)} + \tfrac{\rho_b}{2}\big\|b_i^{(\ell-1)} - e_m\big\|_2^2 \Big\}.
 \end{align}
 On each tabulated segment $[\vartheta_g, \vartheta_{g+1}]$ with normalized slope $\tilde{s}_{i,m,g} = w_{\mathrm{app}} s_{i,m,g} / \Gamma_i^{\mathrm{app}}$, \eqref{eq:cuc_step} admits an exact closed-form parabolic vertex minimizer ($< 0.08\ \mathrm{ms}$/loop):
 \begin{equation}
